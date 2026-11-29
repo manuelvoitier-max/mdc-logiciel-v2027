@@ -41,17 +41,154 @@ import {
   ChevronDown,
   ChevronUp,
   FileText,
+  Award,
+  Plus,
+  Sliders,
 } from "lucide-react";
 
 // ==============================================
-// 1. CONFIGURATION & THEME (VERSION 26 - SIMULATION FINALE)
+// 1. CONFIGURATION & THEME (VERSION 2027)
 // ==============================================
-const STORAGE_KEY = "mdc_app_v26_simul_finale";
+const STORAGE_KEY = "mdc_app_v27_2027";
+const LEGACY_STORAGE_KEY = "mdc_app_v26_simul_finale";
+
 const THEME = {
   bg: "bg-[#0a1930]",
   gold: "text-[#d4af37]",
   goldBorder: "border-[#d4af37]",
   goldBg: "bg-[#d4af37]",
+};
+
+// Définition des Poules de qualification (jusqu'à 12 poules : A à L)
+// Note : "POULE_F" est utilisé en interne pour la Poule F afin de préserver
+// la compatibilité à 100% avec la clé "F" qui représente "FINALE F1" dans les sauvegardes v26.
+const ALL_POULE_DEFS = [
+  { key: "A", label: "A" },
+  { key: "B", label: "B" },
+  { key: "C", label: "C" },
+  { key: "D", label: "D" },
+  { key: "E", label: "E" },
+  { key: "POULE_F", label: "F" },
+  { key: "G", label: "G" },
+  { key: "H", label: "H" },
+  { key: "I", label: "I" },
+  { key: "J", label: "J" },
+  { key: "K", label: "K" },
+  { key: "L", label: "L" },
+];
+
+const QUALIF_POULE_KEYS = ALL_POULE_DEFS.map((p) => p.key);
+
+// Définition des Phases Finales (8e, Quart, Demi, Finale F1, Finale F2)
+const FINAL_PHASE_DEFS = [
+  {
+    key: "8E",
+    label: "8e de Finale",
+    short: "8e",
+    defaultMinTour: 6,
+    btnActive: "bg-sky-600 text-white border-sky-600 shadow-md",
+    headerClass: "bg-sky-900 text-white border-b-4 border-sky-400",
+    matrixHeaderClass: "bg-sky-100 text-sky-900",
+    badgeClass: "bg-sky-100 text-sky-800 border-sky-200",
+  },
+  {
+    key: "QUART",
+    label: "Quarts de Finale",
+    short: "1/4",
+    defaultMinTour: 6,
+    btnActive: "bg-indigo-600 text-white border-indigo-600 shadow-md",
+    headerClass: "bg-indigo-900 text-white border-b-4 border-indigo-400",
+    matrixHeaderClass: "bg-indigo-100 text-indigo-900",
+    badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  },
+  {
+    key: "DEMI",
+    label: "Demi-Finales",
+    short: "1/2",
+    defaultMinTour: 6,
+    btnActive: "bg-amber-600 text-white border-amber-600 shadow-md",
+    headerClass: "bg-amber-800 text-white border-b-4 border-amber-400",
+    matrixHeaderClass: "bg-amber-100 text-amber-900",
+    badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  {
+    key: "F",
+    label: "Finale F1",
+    short: "F1",
+    defaultMinTour: 6,
+    btnActive: "bg-[#d4af37] text-[#0a1930] border-[#d4af37] shadow-lg scale-105",
+    headerClass: "bg-[#0a1930] text-[#d4af37] border-b-4 border-[#d4af37]",
+    matrixHeaderClass: "bg-[#d4af37] text-[#0a1930]",
+    badgeClass: "bg-[#d4af37] text-[#0a1930] border-[#d4af37]",
+  },
+  {
+    key: "F2",
+    label: "Finale F2",
+    short: "F2",
+    defaultMinTour: 6,
+    btnActive: "bg-slate-700 text-[#d4af37] border-slate-700 shadow-lg scale-105",
+    headerClass: "bg-[#0a1930] text-[#d4af37] border-b-4 border-[#d4af37]",
+    matrixHeaderClass: "bg-[#d4af37] text-[#0a1930]",
+    badgeClass: "bg-slate-700 text-[#d4af37] border-slate-700",
+  },
+];
+
+// Ordre d'affichage des phases finales dans les classements (du plus prestigieux au premier tour final)
+const FINAL_PHASE_DISPLAY_ORDER = ["F", "F2", "DEMI", "QUART", "8E"];
+
+const getPouleDef = (key) => ALL_POULE_DEFS.find((p) => p.key === key);
+const getFinalPhaseDef = (key) => FINAL_PHASE_DEFS.find((p) => p.key === key);
+
+// Calcul du nombre de poules actives pour un tournoi donné (minimum 4)
+const getActivePouleCount = (tournament) => {
+  let highestIdx = 3; // Par défaut : A, B, C, D (indices 0..3)
+  ALL_POULE_DEFS.forEach((def, idx) => {
+    if (tournament?.poules?.[def.key]?.length > 0 && idx > highestIdx) {
+      highestIdx = idx;
+    }
+  });
+  return Math.max(4, tournament?.pouleCount || 4, highestIdx + 1);
+};
+
+// Calcul du score d'un joueur pour une phase finale selon la configuration des tours (minTour / maxTour)
+const computeFinalPhaseScore = (playerHistory, phaseKey, phaseConfig) => {
+  const def = getFinalPhaseDef(phaseKey);
+  const cfg = phaseConfig?.[phaseKey] || {};
+  const minTour =
+    cfg.minTour !== undefined && cfg.minTour !== ""
+      ? parseInt(cfg.minTour, 10)
+      : def?.defaultMinTour ?? 6;
+  const maxTour =
+    cfg.maxTour !== undefined && cfg.maxTour !== ""
+      ? parseInt(cfg.maxTour, 10)
+      : null;
+
+  let total = 0;
+  playerHistory.forEach((h) => {
+    const match = h.tour?.toString().match(/TOUR\s*(\d+)/i);
+    if (match) {
+      const tNum = parseInt(match[1], 10);
+      if (tNum >= minTour && (maxTour === null || tNum <= maxTour)) {
+        total += h.score;
+      }
+    }
+  });
+  return total;
+};
+
+// Libellé de la plage de tours affichée pour une phase finale
+const getPhaseTourRangeLabel = (phaseKey, phaseConfig) => {
+  const def = getFinalPhaseDef(phaseKey);
+  const cfg = phaseConfig?.[phaseKey] || {};
+  const minTour =
+    cfg.minTour !== undefined && cfg.minTour !== ""
+      ? parseInt(cfg.minTour, 10)
+      : def?.defaultMinTour ?? 6;
+  const maxTour =
+    cfg.maxTour !== undefined && cfg.maxTour !== ""
+      ? parseInt(cfg.maxTour, 10)
+      : null;
+  return maxTour ? `T${minTour} à T${maxTour}` : `T${minTour}+`;
 };
 
 // ==============================================
@@ -69,7 +206,7 @@ const mockMembers = Array.from({ length: 80 }, (_, i) => ({
   phone: "",
 }));
 
-const mockRegistrations = mockMembers.map(m => ({
+const mockRegistrations = mockMembers.map((m) => ({
   playerId: m.id,
   memberNumber: m.memberNumber,
   name: m.name,
@@ -80,18 +217,18 @@ const mockRegistrations = mockMembers.map(m => ({
 
 // Sélection de 20 finalistes (les 5 premiers de chaque poule)
 const finalistsIds = [
-  1, 2, 3, 4, 5,       // De la poule A
-  21, 22, 23, 24, 25,  // De la poule B
-  41, 42, 43, 44, 45,  // De la poule C
-  61, 62, 63, 64, 65   // De la poule D
+  1, 2, 3, 4, 5, // De la poule A
+  21, 22, 23, 24, 25, // De la poule B
+  41, 42, 43, 44, 45, // De la poule C
+  61, 62, 63, 64, 65, // De la poule D
 ];
 
 const mockPoules = {
-  A: mockMembers.slice(0, 20).map(m => m.id.toString()),
-  B: mockMembers.slice(20, 40).map(m => m.id.toString()),
-  C: mockMembers.slice(40, 60).map(m => m.id.toString()),
-  D: mockMembers.slice(60, 80).map(m => m.id.toString()),
-  F: finalistsIds.map(String) // Les 20 finalistes
+  A: mockMembers.slice(0, 20).map((m) => m.id.toString()),
+  B: mockMembers.slice(20, 40).map((m) => m.id.toString()),
+  C: mockMembers.slice(40, 60).map((m) => m.id.toString()),
+  D: mockMembers.slice(60, 80).map((m) => m.id.toString()),
+  F: finalistsIds.map(String), // Les 20 finalistes
 };
 
 const mockGames = [];
@@ -104,13 +241,13 @@ const scoreScenarios = [
 ];
 
 // PHASE 1 : 5 Tours de qualification pour les 80 joueurs
-for(let tour=1; tour<=5; tour++) {
-  // 20 tables de 4 joueurs
-  for(let t=0; t<20; t++) {
-    const tablePlayers = [t*4+1, t*4+2, t*4+3, t*4+4]; 
-    for(let h=0; h<8; h++) {
+for (let tour = 1; tour <= 5; tour++) {
+  for (let t = 0; t < 20; t++) {
+    const tablePlayers = [t * 4 + 1, t * 4 + 2, t * 4 + 3, t * 4 + 4];
+    for (let h = 0; h < 8; h++) {
       const shuffled = [...tablePlayers].sort(() => 0.5 - Math.random());
-      const scenario = scoreScenarios[Math.floor(Math.random() * scoreScenarios.length)];
+      const scenario =
+        scoreScenarios[Math.floor(Math.random() * scoreScenarios.length)];
       mockGames.push({
         id: gId++,
         table: `TOUR ${tour}`,
@@ -120,61 +257,463 @@ for(let tour=1; tour<=5; tour++) {
           { playerId: shuffled[0], score: scenario[0] },
           { playerId: shuffled[1], score: scenario[1] },
           { playerId: shuffled[2], score: scenario[2] },
-        ]
+        ],
       });
     }
   }
 }
 
 // PHASE 2 : 6 Tours de Finale pour les 20 qualifiés
-for(let tour=6; tour<=11; tour++) {
-  // 5 tables de 4 joueurs
-  for(let t=0; t<5; t++) {
+for (let tour = 6; tour <= 11; tour++) {
+  for (let t = 0; t < 5; t++) {
     const tablePlayers = [
-      finalistsIds[t*4], 
-      finalistsIds[t*4+1], 
-      finalistsIds[t*4+2], 
-      finalistsIds[t*4+3]
+      finalistsIds[t * 4],
+      finalistsIds[t * 4 + 1],
+      finalistsIds[t * 4 + 2],
+      finalistsIds[t * 4 + 3],
     ];
-    for(let h=0; h<8; h++) {
+    for (let h = 0; h < 8; h++) {
       const shuffled = [...tablePlayers].sort(() => 0.5 - Math.random());
-      const scenario = scoreScenarios[Math.floor(Math.random() * scoreScenarios.length)];
+      const scenario =
+        scoreScenarios[Math.floor(Math.random() * scoreScenarios.length)];
       mockGames.push({
         id: gId++,
         table: `TOUR ${tour}`,
         date: "13/05/2026",
-        time: "18:00", // Heure de la finale
+        time: "18:00",
         results: [
           { playerId: shuffled[0], score: scenario[0] },
           { playerId: shuffled[1], score: scenario[1] },
           { playerId: shuffled[2], score: scenario[2] },
-        ]
+        ],
       });
     }
   }
 }
 
+// ==============================================
+// SIMULATION OFFICIELLE : COUPE DE MARTINIQUE (24 ÉQUIPES)
+// 8e : 24 équipes (6 Poules de 4) -> Quarts : 16 -> Demis : 8 -> Finale unique : 4
+// ==============================================
+const COUPE_MARTINIQUE_TEAMS = [
+  { name: "L'Alliance", paid: false },
+  { name: "Les 3.0.0", paid: true },
+  { name: "Les 5 Éléments", paid: false },
+  { name: "FC SCORPION", paid: false },
+  { name: "PANTHÉON", paid: false },
+  { name: "VORTEX", paid: false },
+  { name: "OLYMPE", paid: false },
+  { name: "FC MAÎTRE DU JEU", paid: false },
+  { name: "Gladiators", paid: false },
+  { name: "ALL BLACKS", paid: false },
+  { name: "Bushido", paid: false },
+  { name: "LA COCHONNERIE", paid: false },
+  { name: "FC IMPREVISIBLE", paid: false },
+  { name: "OU ZA SAV", paid: true },
+  { name: "Les Protecteurs", paid: true },
+  { name: "Les Bons Samaritains", paid: false },
+  { name: "LES BÂTARDS", paid: false },
+  { name: "THE TIGERS", paid: true },
+  { name: "The Expendable", paid: true },
+  { name: "Ou Pri An Sa", paid: false },
+  { name: "LES TITANS", paid: false },
+  { name: "LES FOUETTARDS", paid: false },
+  { name: "AVÉ MANIXXX", paid: false },
+  { name: "Lanterne Rouge", paid: false },
+];
+
+const buildCoupeMartiniqueSimulation = () => {
+  const teamNames = COUPE_MARTINIQUE_TEAMS.map((t) => t.name);
+  const registrations = [];
+  const teamPlayersMap = {};
+  let tourneyNum = 1;
+
+  // 4 joueurs par équipe = 96 joueurs au total
+  COUPE_MARTINIQUE_TEAMS.forEach((team, tIdx) => {
+    teamPlayersMap[team.name] = [];
+    for (let p = 1; p <= 4; p++) {
+      const playerId = 1000 + tIdx * 4 + p;
+      teamPlayersMap[team.name].push(playerId);
+      registrations.push({
+        playerId,
+        memberNumber: playerId,
+        name: `J${p} ${team.name}`,
+        tourneyNumber: tourneyNum++,
+        paid: team.paid,
+        team: team.name,
+      });
+    }
+  });
+
+  // Répartition en 6 poules de 4 (tirage serpentin selon le classement officiel)
+  const pouleKeys6 = ["A", "B", "C", "D", "E", "POULE_F"];
+  const poules = {
+    A: [],
+    B: [],
+    C: [],
+    D: [],
+    E: [],
+    POULE_F: [],
+    "8E": [],
+    QUART: [],
+    DEMI: [],
+    F: [],
+    F2: [],
+  };
+
+  teamNames.forEach((tName, idx) => {
+    const pot = Math.floor(idx / 6);
+    const pos = idx % 6;
+    const pouleIdx = pot % 2 === 0 ? pos : 5 - pos;
+    poules[pouleKeys6[pouleIdx]].push(tName);
+  });
+
+  const games = [];
+  let gameId = 50000;
+
+  // Simule une phase complète pour des groupes de 4 équipes sur une plage de tours
+  const simulatePhase = (groupsOf4Teams, tourStart, tourEnd, dateStr, timeStr) => {
+    const phaseScores = {};
+    groupsOf4Teams.flat().forEach((t) => {
+      phaseScores[t] = 0;
+    });
+
+    for (let tour = tourStart; tour <= tourEnd; tour++) {
+      groupsOf4Teams.forEach((groupTeams) => {
+        // 4 tables simultanées par groupe de 4 équipes (1 joueur de chaque équipe par table)
+        for (let tableIdx = 0; tableIdx < 4; tableIdx++) {
+          const tablePlayers = groupTeams.map((tName, teamOffset) => {
+            const pSlot = (tableIdx + tour + teamOffset) % 4;
+            return {
+              playerId: teamPlayersMap[tName][pSlot],
+              team: tName,
+            };
+          });
+
+          // 8 parties par tour (chaque joueur se repose 2 parties)
+          for (let h = 0; h < 8; h++) {
+            const restingIdx = Math.floor(h / 2) % 4;
+            const activeThree = tablePlayers
+              .filter((_, idx) => idx !== restingIdx)
+              .sort(() => 0.5 - Math.random());
+            const scenario =
+              scoreScenarios[Math.floor(Math.random() * scoreScenarios.length)];
+
+            const results = activeThree.map((entry, idx) => {
+              const pts = scenario[idx];
+              phaseScores[entry.team] = (phaseScores[entry.team] || 0) + pts;
+              return { playerId: entry.playerId, score: pts };
+            });
+
+            games.push({
+              id: gameId++,
+              table: `TOUR ${tour}`,
+              date: dateStr,
+              time: timeStr,
+              results,
+            });
+          }
+        }
+      });
+    }
+
+    return phaseScores;
+  };
+
+  // Helper pour découper une liste d'équipes en groupes de 4
+  const chunk4 = (arr) => {
+    const res = [];
+    for (let i = 0; i < arr.length; i += 4) {
+      res.push(arr.slice(i, i + 4));
+    }
+    return res;
+  };
+
+  // PHASE 1 : 8e de Finale — 24 équipes en 6 Poules de 4 (5 tours : Tours 1 à 5)
+  const pouleGroups = pouleKeys6.map((k) => poules[k]);
+  poules["8E"] = [...teamNames];
+  const scores8e = simulatePhase(pouleGroups, 1, 5, "05/12/2026", "14:00");
+
+  // Qualification Quarts : les 16 meilleures équipes à l'issue des 8e
+  const qualifiedQuarts = [...teamNames]
+    .sort((a, b) => (scores8e[b] || 0) - (scores8e[a] || 0))
+    .slice(0, 16);
+  poules.QUART = qualifiedQuarts;
+
+  // PHASE 2 : Quarts de Finale — 16 équipes en 4 groupes de 4 (5 tours : Tours 6 à 10)
+  const scoresQuarts = simulatePhase(
+    chunk4(qualifiedQuarts),
+    6,
+    10,
+    "05/12/2026",
+    "17:30"
+  );
+  const qualifiedDemis = [...qualifiedQuarts]
+    .sort((a, b) => (scoresQuarts[b] || 0) - (scoresQuarts[a] || 0))
+    .slice(0, 8);
+  poules.DEMI = qualifiedDemis;
+
+  // PHASE 3 : Demi-Finales — 8 équipes en 2 groupes de 4 (5 tours : Tours 11 à 15)
+  const scoresDemis = simulatePhase(
+    chunk4(qualifiedDemis),
+    11,
+    15,
+    "06/12/2026",
+    "11:00"
+  );
+  const finalistsF1 = [...qualifiedDemis]
+    .sort((a, b) => (scoresDemis[b] || 0) - (scoresDemis[a] || 0))
+    .slice(0, 4);
+  poules.F = finalistsF1;
+  poules.F2 = []; // Une seule finale
+
+  // PHASE 4 : Finale unique — 4 équipes (5 tours : Tours 16 à 20)
+  simulatePhase([finalistsF1], 16, 20, "06/12/2026", "16:00");
+
+  return {
+    id: 20261205,
+    name: "COUPE DE MARTINIQUE (SIMUL 24 ÉQUIPES)",
+    date: "05/12/2026",
+    entryFee: 20,
+    isTeamMode: true,
+    pouleCount: 6,
+    phaseConfig: {
+      "8E": { minTour: 1, maxTour: 5 },
+      QUART: { minTour: 6, maxTour: 10 },
+      DEMI: { minTour: 11, maxTour: 15 },
+      F: { minTour: 16, maxTour: 20 },
+    },
+    registrations,
+    teams: teamNames,
+    poules,
+    games,
+  };
+};
+
+const initialCoupeMartinique = buildCoupeMartiniqueSimulation();
+
 const initialData = {
   members: mockMembers,
+  savedTeams: COUPE_MARTINIQUE_TEAMS.map((t) => t.name),
   tournaments: [
+    initialCoupeMartinique,
     {
       id: 999999,
       name: "SIMULATION 80 JOUEURS + FINALE",
       date: "13/05/2026",
       entryFee: 20,
       isTeamMode: false,
+      pouleCount: 4,
+      phaseConfig: {
+        F: { minTour: 6, maxTour: "" },
+        F2: { minTour: 6, maxTour: "" },
+      },
       registrations: mockRegistrations,
       teams: [],
       poules: mockPoules,
       games: mockGames,
-    }
+    },
   ],
   logo: null,
 };
 
+// Utilitaire d'extraction du numéro de tour depuis le champ `table` (ex: "TOUR 3" -> 3)
+const extractTourNumber = (tableVal) => {
+  if (tableVal === null || tableVal === undefined) return null;
+  const match = tableVal.toString().trim().match(/^TOUR\s*(\d+)$/i);
+  return match ? parseInt(match[1], 10) : null;
+};
+
+// Garde-fou tour par tour : calcule les joueurs déjà saisis et les joueurs manquants pour un tour donné
+// scopeOverride : "AUTO" (détection par plage de tours), "ALL" (tous les inscrits) ou clé de phase ("8E", "QUART", "DEMI", "F", "F2")
+const computeTourGuardStats = (tournament, tourNumRaw, scopeOverride = "AUTO") => {
+  const tNum = parseInt(tourNumRaw, 10);
+  if (!tNum || isNaN(tNum)) {
+    return {
+      valid: false,
+      scoredIds: new Set(),
+      expectedPlayers: [],
+      missingPlayers: [],
+      scopeLabel: "",
+      activeScopeKey: "ALL",
+      availablePhases: [],
+    };
+  }
+
+  const scoredIds = new Set();
+  (tournament.games || []).forEach((g) => {
+    if (extractTourNumber(g.table) === tNum) {
+      (g.results || []).forEach((r) => {
+        if (r.playerId !== null && r.playerId !== undefined) {
+          scoredIds.add(r.playerId);
+        }
+      });
+    }
+  });
+
+  const allRegistrations = tournament.registrations || [];
+
+  // Recense toutes les phases finales actives du tournoi avec leurs joueurs qualifiés
+  const availablePhases = [];
+  const matchedPhases = [];
+
+  for (const phase of FINAL_PHASE_DEFS) {
+    const entries = tournament.poules?.[phase.key] || [];
+    if (entries.length === 0) continue;
+
+    const phasePlayers = tournament.isTeamMode
+      ? allRegistrations.filter((r) => entries.includes(r.team))
+      : allRegistrations.filter((r) => entries.includes(r.playerId.toString()));
+
+    const cfg = tournament.phaseConfig?.[phase.key] || {};
+    const minT =
+      cfg.minTour !== undefined && cfg.minTour !== ""
+        ? parseInt(cfg.minTour, 10)
+        : phase.defaultMinTour;
+    const maxT =
+      cfg.maxTour !== undefined && cfg.maxTour !== ""
+        ? parseInt(cfg.maxTour, 10)
+        : null;
+
+    const phaseInfo = {
+      def: phase,
+      entries,
+      players: phasePlayers,
+      minT,
+      maxT,
+    };
+    availablePhases.push(phaseInfo);
+
+    if (tNum >= minT && (maxT === null || tNum <= maxT)) {
+      matchedPhases.push(phaseInfo);
+    }
+  }
+
+  let expectedPlayers = allRegistrations;
+  let scopeLabel = "Tous les inscrits";
+  let activeScopeKey = "ALL";
+
+  if (scopeOverride !== "ALL") {
+    if (scopeOverride !== "AUTO") {
+      const manualPhase = availablePhases.find((p) => p.def.key === scopeOverride);
+      if (manualPhase) {
+        expectedPlayers = manualPhase.players;
+        scopeLabel = manualPhase.def.label;
+        activeScopeKey = manualPhase.def.key;
+      }
+    } else if (matchedPhases.length > 0) {
+      // Fusionne les joueurs si plusieurs phases partagent exactement la même plage de tours (ex: F1 + F2)
+      const uniqueMap = new Map();
+      matchedPhases.forEach((mp) => {
+        mp.players.forEach((p) => uniqueMap.set(p.playerId, p));
+      });
+      expectedPlayers = Array.from(uniqueMap.values());
+      scopeLabel = matchedPhases.map((mp) => mp.def.label).join(" + ");
+      activeScopeKey = matchedPhases.map((mp) => mp.def.key).join("+");
+    }
+  }
+
+  const missingPlayers = expectedPlayers
+    .filter((p) => !scoredIds.has(p.playerId))
+    .sort((a, b) => a.tourneyNumber - b.tourneyNumber);
+
+  return {
+    valid: true,
+    tourNum: tNum,
+    scoredIds,
+    expectedPlayers,
+    missingPlayers,
+    scopeLabel,
+    activeScopeKey,
+    availablePhases,
+  };
+};
+
 // ==============================================
-// 3. UTILITAIRES & COMPOSANTS UI
+// 3. UTILITAIRES & COMPOSANTS UI (MODALES / TOASTS)
 // ==============================================
+
+const ToastBanner = ({ toast, onClose }) => {
+  if (!toast) return null;
+  const styles =
+    toast.type === "error"
+      ? "bg-red-600 text-white border-red-800"
+      : toast.type === "warning"
+      ? "bg-amber-500 text-white border-amber-700"
+      : "bg-emerald-600 text-white border-emerald-800";
+
+  return (
+    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] w-[92%] max-w-md animate-in fade-in slide-in-from-top-2 print:hidden">
+      <div
+        className={`${styles} px-4 py-3 rounded-xl shadow-2xl border-2 flex items-center justify-between gap-3`}
+      >
+        <div className="flex items-center gap-2 text-sm font-bold">
+          {toast.type === "error" ? (
+            <AlertTriangle size={18} className="shrink-0" />
+          ) : (
+            <CheckCircle size={18} className="shrink-0" />
+          )}
+          <span>{toast.message}</span>
+        </div>
+        <button
+          onClick={onClose}
+          className="p-1 rounded-full hover:bg-black/20 shrink-0"
+        >
+          <X size={16} />
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const ConfirmModal = ({ modal, onClose }) => {
+  if (!modal) return null;
+  return (
+    <div className="fixed inset-0 bg-black/75 z-[210] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in print:hidden">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border-2 border-[#d4af37]">
+        <div className="bg-[#0a1930] text-[#d4af37] p-4 flex items-center gap-2 font-black">
+          <AlertTriangle size={20} />
+          <span>{modal.title || "Confirmation"}</span>
+        </div>
+        <div className="p-5 text-slate-700 text-sm font-medium whitespace-pre-line">
+          {modal.message}
+        </div>
+        <div className="p-4 bg-slate-50 flex flex-col sm:flex-row justify-end gap-2 border-t border-slate-200">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-lg font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 text-sm"
+          >
+            {modal.cancelLabel || "Annuler"}
+          </button>
+          {modal.secondaryAction && (
+            <button
+              onClick={() => {
+                modal.secondaryAction.onClick();
+                onClose();
+              }}
+              className="px-4 py-2 rounded-lg font-bold text-white bg-amber-600 hover:bg-amber-700 text-sm"
+            >
+              {modal.secondaryAction.label}
+            </button>
+          )}
+          <button
+            onClick={() => {
+              modal.onConfirm();
+              onClose();
+            }}
+            className={`px-4 py-2 rounded-lg font-bold text-white text-sm ${
+              modal.danger
+                ? "bg-red-600 hover:bg-red-700"
+                : "bg-[#0a1930] hover:bg-black"
+            }`}
+          >
+            {modal.confirmLabel || "Confirmer"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const MDCLogo = ({ size = "w-24 h-24" }) => (
   <div
@@ -285,10 +824,11 @@ const PayoutSimulator = ({ playerCount, entryFee = 20 }) => {
   const finalDistribution = useMemo(() => {
     const dist = [...baseData.distribution];
     Object.keys(edits).forEach((idx) => {
-      if (idx < dist.length) dist[idx] = parseInt(edits[idx]) || 0;
+      if (idx < dist.length) dist[idx] = parseInt(edits[idx], 10) || 0;
     });
     return dist;
   }, [baseData, edits]);
+
   const currentSum = finalDistribution.reduce((a, b) => a + b, 0);
   const diff = baseData.totalPot - currentSum;
 
@@ -355,20 +895,19 @@ const PlayerSearch = ({
   onSelect,
   selectedId,
   mode = "GLOBAL",
-  autoFocusTrigger = false, // NOUVEAU PROP POUR FOCUS AUTO
+  autoFocusTrigger = false,
+  alreadyScoredIds = null,
 }) => {
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const inputRef = useRef(null);
 
-  // EFFET POUR FOCUS AUTO
   useEffect(() => {
     if (autoFocusTrigger && inputRef.current) {
       inputRef.current.focus();
     }
   }, [autoFocusTrigger]);
 
-  // EFFET POUR NETTOYER LA RECHERCHE QUAND LA SELECTION EST ANNULEE PAR LE PARENT
   useEffect(() => {
     if (selectedId === null) {
       setQuery("");
@@ -398,6 +937,7 @@ const PlayerSearch = ({
         };
     }
   }
+
   if (selectedDisplay)
     return (
       <div
@@ -480,16 +1020,14 @@ const PlayerSearch = ({
               const displayNum =
                 mode === "GLOBAL" ? p.memberNumber : p.tourneyNumber;
 
-              // --- MODIFICATION: GESTION DES 2 PSEUDOS LORS DE L'INSCRIPTION ---
               if (mode === "GLOBAL" && p.pseudo2) {
                 return (
                   <Fragment key={p.id}>
-                    {/* OPTION 1 : PSEUDO PRINCIPAL */}
                     <li
                       onClick={() => {
                         onSelect(p.id, p.name);
                         setIsOpen(false);
-                        setQuery(""); // REMISE A ZERO DU CHAMP DE RECHERCHE
+                        setQuery("");
                       }}
                       className="p-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 flex justify-between items-center group"
                     >
@@ -505,12 +1043,11 @@ const PlayerSearch = ({
                         #{displayNum}
                       </span>
                     </li>
-                    {/* OPTION 2 : PSEUDO SECONDAIRE */}
                     <li
                       onClick={() => {
                         onSelect(p.id, p.pseudo2);
                         setIsOpen(false);
-                        setQuery(""); // REMISE A ZERO DU CHAMP DE RECHERCHE
+                        setQuery("");
                       }}
                       className="p-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 flex justify-between items-center group bg-slate-50/50"
                     >
@@ -529,7 +1066,6 @@ const PlayerSearch = ({
                   </Fragment>
                 );
               }
-              // -------------------------------------------------------------
 
               return (
                 <li
@@ -540,17 +1076,37 @@ const PlayerSearch = ({
                       mode === "GLOBAL" ? p.name : null
                     );
                     setIsOpen(false);
-                    setQuery(""); // REMISE A ZERO DU CHAMP DE RECHERCHE
+                    setQuery("");
                   }}
-                  className="p-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 flex justify-between items-center group"
+                  className={`p-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 flex justify-between items-center group ${
+                    mode === "TOURNAMENT" &&
+                    alreadyScoredIds &&
+                    alreadyScoredIds.has(p.playerId)
+                      ? "bg-red-50/70"
+                      : ""
+                  }`}
                 >
-                  <div>
-                    <span className="font-bold text-slate-700">{p.name}</span>{" "}
-                    {p.pseudo2 && (
-                      <span className="text-xs text-slate-400 italic">
-                        ({p.pseudo2})
-                      </span>
-                    )}
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-slate-700">{p.name}</span>{" "}
+                      {p.pseudo2 && (
+                        <span className="text-xs text-slate-400 italic">
+                          ({p.pseudo2})
+                        </span>
+                      )}
+                      {mode === "TOURNAMENT" && p.team && (
+                        <span className="text-[9px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-bold">
+                          {p.team}
+                        </span>
+                      )}
+                    </div>
+                    {mode === "TOURNAMENT" &&
+                      alreadyScoredIds &&
+                      alreadyScoredIds.has(p.playerId) && (
+                        <span className="text-[10px] font-black text-red-600 uppercase mt-0.5">
+                          ⚠️ Déjà saisi sur ce tour
+                        </span>
+                      )}
                   </div>
                   <span
                     className={`text-sm font-mono px-2 py-1 rounded font-black ${
@@ -666,29 +1222,54 @@ const PlayerAudit = ({ player, games, registeredPlayers, onClose }) => {
 
 export default function App() {
   const [data, setData] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : initialData;
+    const hydrateSavedTeams = (parsed) => {
+      const teamSet = new Set(
+        Array.isArray(parsed.savedTeams) ? parsed.savedTeams : []
+      );
+      (parsed.tournaments || []).forEach((t) => {
+        (t.teams || []).forEach((tm) => tm && teamSet.add(tm));
+        (t.registrations || []).forEach((r) => r.team && teamSet.add(r.team));
+      });
+      return {
+        ...parsed,
+        savedTeams: Array.from(teamSet),
+      };
+    };
+
+    try {
+      const savedV27 = localStorage.getItem(STORAGE_KEY);
+      if (savedV27) return hydrateSavedTeams(JSON.parse(savedV27));
+      // Migration automatique depuis v26 si présente dans le navigateur
+      const savedV26 = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (savedV26) return hydrateSavedTeams(JSON.parse(savedV26));
+    } catch (e) {
+      console.error("Erreur de lecture localStorage:", e);
+    }
+    return initialData;
   });
+
   const [currentTournamentId, setCurrentTournamentId] = useState(null);
   const [view, setView] = useState("HOME");
+  const [toast, setToast] = useState(null);
+  const [confirmModal, setConfirmModal] = useState(null);
+  const toastTimerRef = useRef(null);
 
-  // FONCTION DE MIGRATION POUR LA COMPATIBILITE
+  const notify = (message, type = "success") => {
+    setToast({ message, type });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+  };
+
+  const askConfirm = (options) => {
+    setConfirmModal(options);
+  };
+
   useEffect(() => {
-    // Vérifier si des données existent et si elles ont besoin d'être patchées
-    if (data && data.tournaments) {
-      const patchedTournaments = data.tournaments.map((t) => {
-        // Si les matchs sont dans l'ancien format (simple objet sans tableau results)
-        const patchedGames = t.games.map((g) => {
-          // Si 'results' n'existe pas, c'est un vieux format, on le reconstruit si possible ou on le garde tel quel
-          // Ici on assume que le format V13 est déjà utilisé ou que V8 a déjà structuré en 'results'
-          // La correction principale est souvent sur l'affichage du nom de table 'TOUR X'
-          return g;
-        });
-        return { ...t, games: patchedGames };
-      });
-      // Si on détecte une différence, on sauvegarde (ici c'est juste préventif)
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {
+      console.error("Erreur de sauvegarde localStorage:", e);
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
 
   const createTournament = (name, fee, isTeam) => {
@@ -696,8 +1277,16 @@ export default function App() {
       id: Date.now(),
       name: name || `Tournoi ${new Date().toLocaleDateString("fr-FR")}`,
       date: new Date().toLocaleDateString("fr-FR"),
-      entryFee: parseInt(fee) || 20,
+      entryFee: parseInt(fee, 10) || 20,
       isTeamMode: isTeam,
+      pouleCount: 4,
+      phaseConfig: {
+        "8E": { minTour: 6, maxTour: "" },
+        QUART: { minTour: 6, maxTour: "" },
+        DEMI: { minTour: 6, maxTour: "" },
+        F: { minTour: 6, maxTour: "" },
+        F2: { minTour: 6, maxTour: "" },
+      },
       registrations: [],
       teams: [],
       poules: {},
@@ -707,57 +1296,135 @@ export default function App() {
     setCurrentTournamentId(newT.id);
     setView("TOURNAMENT_HOME");
   };
-  const deleteTournament = (id) => {
-    if (confirm("Supprimer ?"))
-      setData((prev) => ({
-        ...prev,
-        tournaments: prev.tournaments.filter((t) => t.id !== id),
-      }));
+
+  const launchCoupeMartiniqueSimulation = () => {
+    const simT = buildCoupeMartiniqueSimulation();
+    setData((prev) => ({
+      ...prev,
+      tournaments: [
+        simT,
+        ...prev.tournaments.filter((t) => t.id !== simT.id),
+      ],
+    }));
+    setCurrentTournamentId(simT.id);
+    setView("TOURNAMENT_RANKING");
+    notify(
+      "Simulation générée (5 tours/phase) : 8e (T1-T5) → 1/4 (T6-T10) → 1/2 (T11-T15) → Finale (T16-T20) !"
+    );
   };
+
+  const deleteTournament = (id) => {
+    askConfirm({
+      title: "Supprimer le tournoi",
+      message: "Voulez-vous vraiment supprimer ce tournoi et tous ses résultats ?",
+      confirmLabel: "Supprimer",
+      danger: true,
+      onConfirm: () => {
+        setData((prev) => ({
+          ...prev,
+          tournaments: prev.tournaments.filter((t) => t.id !== id),
+        }));
+        notify("Tournoi supprimé.", "warning");
+      },
+    });
+  };
+
   const saveMember = (mData) => {
     if (mData.id) {
       setData((prev) => ({
         ...prev,
         members: prev.members.map((m) => (m.id === mData.id ? mData : m)),
       }));
+      notify("Fiche adhérent mise à jour.");
     } else {
       if (
         data.members.some(
-          (p) => p.memberNumber === parseInt(mData.memberNumber)
+          (p) => p.memberNumber === parseInt(mData.memberNumber, 10)
         )
-      )
-        return alert("Numéro pris !");
+      ) {
+        notify("Ce numéro d'adhérent est déjà pris !", "error");
+        return false;
+      }
       const newM = {
         ...mData,
         id: Date.now(),
-        memberNumber: parseInt(mData.memberNumber),
+        memberNumber: parseInt(mData.memberNumber, 10),
       };
       setData((prev) => ({ ...prev, members: [...prev.members, newM] }));
+      notify("Nouveau membre enregistré.");
     }
+    return true;
   };
+
   const deleteMember = (id) => {
-    if (confirm("Supprimer membre ?"))
-      setData((prev) => ({
-        ...prev,
-        members: prev.members.filter((p) => p.id !== id),
-      }));
+    askConfirm({
+      title: "Supprimer le membre",
+      message: "Voulez-vous vraiment supprimer cet adhérent de la base ?",
+      confirmLabel: "Supprimer",
+      danger: true,
+      onConfirm: () => {
+        setData((prev) => ({
+          ...prev,
+          members: prev.members.filter((p) => p.id !== id),
+        }));
+        notify("Membre supprimé.", "warning");
+      },
+    });
   };
+
   const updateLogo = (file) => {
     const r = new FileReader();
-    r.onloadend = () => setData((prev) => ({ ...prev, logo: r.result }));
+    r.onloadend = () => {
+      setData((prev) => ({ ...prev, logo: r.result }));
+      notify("Logo mis à jour.");
+    };
     r.readAsDataURL(file);
   };
+
+  // Mémoire globale des noms d'équipes (ajout / suppression)
+  const saveGlobalTeam = (teamName) => {
+    const clean = (teamName || "").trim();
+    if (!clean) return;
+    setData((prev) => {
+      const existing = Array.isArray(prev.savedTeams) ? prev.savedTeams : [];
+      if (existing.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+        return prev;
+      }
+      return { ...prev, savedTeams: [...existing, clean] };
+    });
+  };
+
+  const deleteGlobalTeam = (teamName) => {
+    askConfirm({
+      title: "Retirer de la mémoire",
+      message: `Retirer "${teamName}" de la liste des équipes mémorisées ?\n(Les tournois existants ne seront pas modifiés.)`,
+      confirmLabel: "Retirer",
+      danger: true,
+      onConfirm: () => {
+        setData((prev) => ({
+          ...prev,
+          savedTeams: (prev.savedTeams || []).filter((t) => t !== teamName),
+        }));
+        notify(`"${teamName}" retirée de la mémoire.`, "warning");
+      },
+    });
+  };
+
   const exportBackup = () => {
     const json = JSON.stringify(data);
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `MDC_BACKUP_${new Date().toISOString().split("T")[0]}.json`;
+    link.download = `MDC_BACKUP_V2027_${
+      new Date().toISOString().split("T")[0]
+    }.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    notify("Sauvegarde exportée.");
   };
+
   const importBackup = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -765,54 +1432,99 @@ export default function App() {
     reader.onload = (evt) => {
       try {
         const parsed = JSON.parse(evt.target.result);
-        
-        // OPTION 1 : SAUVETAGE DES MEMBRES UNIQUEMENT
-        if (confirm("🎯 SAUVETAGE : Voulez-vous restaurer UNIQUEMENT la base de membres ?\n\n(Cliquez sur OK pour récupérer uniquement vos joueurs et supprimer les tournois qui font planter l'application)")) {
-             setData((prev) => ({
-                 members: Array.isArray(parsed.members) ? parsed.members : [],
-                 tournaments: [],
-                 logo: parsed.logo || prev.logo
-             }));
-             alert("✅ Base de membres récupérée avec succès ! (" + (parsed.members ? parsed.members.length : 0) + " joueurs)");
-             e.target.value = ''; // Réinitialise le bouton fichier
-             return;
-        }
+        const memberCount = Array.isArray(parsed.members)
+          ? parsed.members.length
+          : 0;
+        const tourneyCount = Array.isArray(parsed.tournaments)
+          ? parsed.tournaments.length
+          : 0;
 
-        // OPTION 2 : TENTATIVE DE RESTAURATION COMPLÈTE
-        if (confirm("⚠️ RESTAURATION COMPLÈTE : Tenter de restaurer les Membres ET les Tournois ?")) {
-          const safeData = {
-            members: Array.isArray(parsed.members) ? parsed.members : [],
-            logo: parsed.logo || null,
-            tournaments: Array.isArray(parsed.tournaments) ? parsed.tournaments.map(t => ({
-              ...t,
-              id: t.id || Date.now(),
-              name: t.name || "Tournoi",
-              entryFee: t.entryFee || 0,
-              isTeamMode: !!t.isTeamMode,
-              registrations: Array.isArray(t.registrations) ? t.registrations : [],
-              teams: Array.isArray(t.teams) ? t.teams : [],
-              poules: (typeof t.poules === 'object' && t.poules !== null && !Array.isArray(t.poules)) ? t.poules : {},
-              games: Array.isArray(t.games) ? t.games.map(g => ({
-                ...g,
-                id: g.id || Date.now(),
-                results: Array.isArray(g.results) ? g.results : []
-              })) : []
-            })) : []
-          };
+        askConfirm({
+          title: "Restauration de sauvegarde",
+          message: `Fichier détecté : ${memberCount} membre(s) et ${tourneyCount} tournoi(s).\n\nChoisissez le mode de restauration :`,
+          confirmLabel: "Restauration complète",
+          secondaryAction: {
+            label: "Membres uniquement",
+            onClick: () => {
+              setData((prev) => ({
+                members: Array.isArray(parsed.members) ? parsed.members : [],
+                tournaments: [],
+                logo: parsed.logo || prev.logo,
+              }));
+              notify(
+                `Base de membres récupérée avec succès (${memberCount} joueurs).`
+              );
+            },
+          },
+          onConfirm: () => {
+            const safeTournaments = Array.isArray(parsed.tournaments)
+              ? parsed.tournaments.map((t) => ({
+                  ...t,
+                  id: t.id || Date.now(),
+                  name: t.name || "Tournoi",
+                  entryFee: t.entryFee || 0,
+                  isTeamMode: !!t.isTeamMode,
+                  pouleCount: t.pouleCount || 4,
+                  phaseConfig:
+                    typeof t.phaseConfig === "object" &&
+                    t.phaseConfig !== null
+                      ? t.phaseConfig
+                      : {},
+                  registrations: Array.isArray(t.registrations)
+                    ? t.registrations
+                    : [],
+                  teams: Array.isArray(t.teams) ? t.teams : [],
+                  poules:
+                    typeof t.poules === "object" &&
+                    t.poules !== null &&
+                    !Array.isArray(t.poules)
+                      ? t.poules
+                      : {},
+                  games: Array.isArray(t.games)
+                    ? t.games.map((g) => ({
+                        ...g,
+                        id: g.id || Date.now(),
+                        results: Array.isArray(g.results) ? g.results : [],
+                      }))
+                    : [],
+                }))
+              : [];
 
-          setData(safeData);
-          alert("✅ Restauration complète réussie !");
-        }
+            const restoredTeamSet = new Set(
+              Array.isArray(parsed.savedTeams) ? parsed.savedTeams : []
+            );
+            safeTournaments.forEach((t) => {
+              t.teams.forEach((tm) => tm && restoredTeamSet.add(tm));
+              t.registrations.forEach(
+                (r) => r.team && restoredTeamSet.add(r.team)
+              );
+            });
+
+            const safeData = {
+              members: Array.isArray(parsed.members) ? parsed.members : [],
+              savedTeams: Array.from(restoredTeamSet),
+              logo: parsed.logo || null,
+              tournaments: safeTournaments,
+            };
+            setData(safeData);
+            notify("Restauration complète réussie !");
+          },
+        });
       } catch (err) {
-        alert("❌ Erreur fichier : Impossible de lire la sauvegarde.");
+        notify(
+          "Erreur fichier : Impossible de lire la sauvegarde JSON.",
+          "error"
+        );
       }
-      e.target.value = ''; // Réinitialise le bouton fichier
+      e.target.value = "";
     };
     reader.readAsText(file);
   };
 
-  if (view === "HOME")
-    return (
+  let content = null;
+
+  if (view === "HOME") {
+    content = (
       <Dashboard
         tournaments={data.tournaments}
         onCreate={createTournament}
@@ -827,37 +1539,58 @@ export default function App() {
         onLogoUpload={updateLogo}
         onExportBackup={exportBackup}
         onImportBackup={importBackup}
+        onLaunchSimul24={launchCoupeMartiniqueSimulation}
       />
     );
-  if (view === "MEMBERS")
-    return (
+  } else if (view === "MEMBERS") {
+    content = (
       <MembersManager
         members={data.members}
         onSave={saveMember}
         onDelete={deleteMember}
         onBack={() => setView("HOME")}
+        notify={notify}
       />
     );
-  if (view.startsWith("TOURNAMENT") && currentTournamentId) {
+  } else if (view.startsWith("TOURNAMENT") && currentTournamentId) {
     const t = data.tournaments.find((x) => x.id === currentTournamentId);
-    if (!t) return setView("HOME");
-    const updateTournament = (updatedT) =>
-      setData((prev) => ({
-        ...prev,
-        tournaments: prev.tournaments.map((x) =>
-          x.id === updatedT.id ? updatedT : x
-        ),
-      }));
-    return (
-      <TournamentInterface
-        tournament={t}
-        allMembers={data.members}
-        onUpdate={updateTournament}
-        onBack={() => setView("HOME")}
-      />
-    );
+    if (!t) {
+      setView("HOME");
+    } else {
+      const updateTournament = (updatedT) =>
+        setData((prev) => ({
+          ...prev,
+          tournaments: prev.tournaments.map((x) =>
+            x.id === updatedT.id ? updatedT : x
+          ),
+        }));
+      content = (
+        <TournamentInterface
+          tournament={t}
+          allMembers={data.members}
+          savedTeams={data.savedTeams || []}
+          onSaveGlobalTeam={saveGlobalTeam}
+          onDeleteGlobalTeam={deleteGlobalTeam}
+          onUpdate={updateTournament}
+          onBack={() => setView("HOME")}
+          notify={notify}
+          askConfirm={askConfirm}
+          initialView={view === "TOURNAMENT_RANKING" ? "RANKING" : "REGISTRATION"}
+        />
+      );
+    }
   }
-  return null;
+
+  return (
+    <>
+      <ToastBanner toast={toast} onClose={() => setToast(null)} />
+      <ConfirmModal
+        modal={confirmModal}
+        onClose={() => setConfirmModal(null)}
+      />
+      {content}
+    </>
+  );
 }
 
 // ==============================================
@@ -875,10 +1608,12 @@ const Dashboard = ({
   onLogoUpload,
   onExportBackup,
   onImportBackup,
+  onLaunchSimul24,
 }) => {
   const [newName, setNewName] = useState("");
   const [newFee, setNewFee] = useState("20");
   const [isTeam, setIsTeam] = useState(false);
+
   return (
     <div
       className={`min-h-screen ${THEME.bg} font-sans p-6 pb-20 relative overflow-hidden`}
@@ -913,14 +1648,15 @@ const Dashboard = ({
       <div className="max-w-md mx-auto relative z-10">
         <header className="flex flex-col items-center mb-8">
           <div className="relative group">
-            <img
-              src={logo || "https://via.placeholder.com/150?text=LOGO+MDC"}
-              alt="Logo MDC"
-              className="w-28 h-28 rounded-full border-4 border-[#d4af37] shadow-2xl object-cover bg-black"
-              onError={(e) => {
-                e.target.src = "https://via.placeholder.com/150?text=LOGO+MDC";
-              }}
-            />
+            {logo ? (
+              <img
+                src={logo}
+                alt="Logo MDC"
+                className="w-28 h-28 rounded-full border-4 border-[#d4af37] shadow-2xl object-cover bg-black"
+              />
+            ) : (
+              <MDCLogo size="w-28 h-28" />
+            )}
             <label className="absolute bottom-0 right-0 bg-[#d4af37] text-[#0a1930] p-2 rounded-full cursor-pointer shadow-lg hover:scale-110 transition-transform">
               <input
                 type="file"
@@ -938,6 +1674,9 @@ const Dashboard = ({
             <br />
             Domino Club
           </h1>
+          <span className="mt-1 px-3 py-0.5 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/40 text-[#d4af37] text-[10px] font-black tracking-widest uppercase">
+            Édition 2027 • Poules & Phases Finales
+          </span>
         </header>
         <div className="grid gap-6">
           <div className="bg-white/10 backdrop-blur-md border border-[#d4af37]/30 rounded-2xl p-6 text-white shadow-xl">
@@ -1010,6 +1749,25 @@ const Dashboard = ({
               className="text-[#d4af37]/50 group-hover:text-[#d4af37]"
             />
           </button>
+          <button
+            onClick={onLaunchSimul24}
+            className="group bg-gradient-to-r from-[#d4af37]/20 to-amber-500/20 border-2 border-[#d4af37] p-4 rounded-xl flex items-center justify-between hover:bg-[#d4af37]/30 transition-all active:scale-95 shadow-lg"
+          >
+            <div className="flex items-center gap-3">
+              <div className="bg-[#d4af37] text-[#0a1930] p-2.5 rounded-full shadow-lg group-hover:scale-110 transition-transform">
+                <Trophy size={20} />
+              </div>
+              <div className="text-left">
+                <span className="block font-black text-[#d4af37] text-sm uppercase tracking-wide">
+                  Simuler Coupe de Martinique (24 Équipes)
+                </span>
+                <span className="text-[11px] text-white/80 font-medium">
+                  5 tours/phase : 8e (24) → 1/4 (16) → 1/2 (8) → Finale (4)
+                </span>
+              </div>
+            </div>
+            <Flag size={20} className="text-[#d4af37] shrink-0" />
+          </button>
           <div>
             <h3 className="font-bold text-[#d4af37]/50 text-xs uppercase mb-3 ml-2 tracking-widest">
               Historique
@@ -1054,13 +1812,14 @@ const Dashboard = ({
   );
 };
 
-const MembersManager = ({ members, onSave, onDelete, onBack }) => {
+const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
   const [editingId, setEditingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const nextMemberNumber = useMemo(() => {
     if (members.length === 0) return 1;
     return Math.max(...members.map((m) => m.memberNumber || 0)) + 1;
   }, [members]);
+
   const [num, setNum] = useState(nextMemberNumber);
   const [pseudo, setPseudo] = useState("");
   const [pseudo2, setPseudo2] = useState("");
@@ -1069,9 +1828,11 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
   const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+
   useEffect(() => {
     if (editingId === null) setNum(nextMemberNumber);
   }, [nextMemberNumber, editingId]);
+
   const startEdit = (m) => {
     setEditingId(m.id);
     setNum(m.memberNumber);
@@ -1083,12 +1844,18 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
     setEmail(m.email || "");
     setPhone(m.phone || "");
   };
+
   const handleSave = () => {
-    if (!num || !pseudo)
-      return alert("Le Numéro et le Pseudo Principal sont obligatoires.");
-    onSave({
+    if (!num || !pseudo) {
+      notify(
+        "Le Numéro et le Pseudo Principal sont obligatoires.",
+        "error"
+      );
+      return;
+    }
+    const ok = onSave({
       id: editingId,
-      memberNumber: parseInt(num),
+      memberNumber: parseInt(num, 10),
       name: pseudo,
       pseudo2,
       lastName,
@@ -1097,8 +1864,9 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
       email,
       phone,
     });
-    resetForm();
+    if (ok !== false) resetForm();
   };
+
   const resetForm = () => {
     setEditingId(null);
     setNum(nextMemberNumber);
@@ -1110,6 +1878,7 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
     setEmail("");
     setPhone("");
   };
+
   const exportMembers = () => {
     let csv = "\uFEFFNUM;PSEUDO;PSEUDO 2;NOM;PRENOM;TELEPHONE;EMAIL;ADRESSE\n";
     members.forEach((m) => {
@@ -1124,6 +1893,7 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
     link.download = "Membres_MDC.csv";
     link.click();
   };
+
   const filteredMembers = members.filter((m) => {
     if (!searchTerm) return true;
     const q = searchTerm.toLowerCase();
@@ -1135,6 +1905,7 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
       (m.firstName && m.firstName.toLowerCase().includes(q))
     );
   });
+
   return (
     <div className="min-h-screen bg-slate-100 p-4 font-sans pb-10">
       <div className="max-w-md mx-auto">
@@ -1347,13 +2118,28 @@ const MembersManager = ({ members, onSave, onDelete, onBack }) => {
   );
 };
 
-const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
-  const [view, setView] = useState("REGISTRATION");
+const TournamentInterface = ({
+  tournament,
+  allMembers,
+  savedTeams = [],
+  onSaveGlobalTeam,
+  onDeleteGlobalTeam,
+  onUpdate,
+  onBack,
+  notify,
+  askConfirm,
+  initialView = "REGISTRATION",
+}) => {
+  const [view, setView] = useState(initialView);
   const [editingMatchId, setEditingMatchId] = useState(null);
+
   const registerPlayer = (memberId, teamName = null, nameOverride = null) => {
-    if (tournament.registrations.some((r) => r.playerId === memberId))
-      return alert("Déjà inscrit");
+    if (tournament.registrations.some((r) => r.playerId === memberId)) {
+      notify("Ce joueur est déjà inscrit dans ce tournoi.", "warning");
+      return;
+    }
     const m = allMembers.find((x) => x.id === memberId);
+    if (!m) return;
     onUpdate({
       ...tournament,
       registrations: [
@@ -1369,28 +2155,78 @@ const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
       ],
     });
   };
+
   const removeReg = (id) =>
     onUpdate({
       ...tournament,
       registrations: tournament.registrations.filter((r) => r.playerId !== id),
     });
+
   const handleEdit = (game) => {
     setEditingMatchId(game.id);
     setView("MATCH");
   };
+
   const addTeam = (name) => {
-    if (!name) return;
-    if (tournament.teams?.includes(name)) return;
-    onUpdate({ ...tournament, teams: [...(tournament.teams || []), name] });
+    if (!name || !name.trim()) return;
+    const clean = name.trim();
+    if (onSaveGlobalTeam) onSaveGlobalTeam(clean);
+    if (tournament.teams?.includes(clean)) return;
+    onUpdate({ ...tournament, teams: [...(tournament.teams || []), clean] });
   };
-  const updatePoule = (team, poule) => {
-    const newPoules = { ...tournament.poules };
-    if (!newPoules[poule]) newPoules[poule] = [];
-    Object.keys(newPoules).forEach((p) => {
-      newPoules[p] = newPoules[p].filter((t) => t !== team);
+
+  // Assignation exclusive à une Poule de qualification (ne touche pas aux Phases Finales)
+  const updateQualificationPoule = (entityId, pouleKey) => {
+    const newPoules = { ...(tournament.poules || {}) };
+    QUALIF_POULE_KEYS.forEach((pk) => {
+      if (newPoules[pk]) {
+        newPoules[pk] = newPoules[pk].filter((id) => id !== entityId);
+      }
     });
-    if (poule) newPoules[poule].push(team);
+    if (pouleKey) {
+      if (!newPoules[pouleKey]) newPoules[pouleKey] = [];
+      newPoules[pouleKey] = [...newPoules[pouleKey], entityId];
+    }
     onUpdate({ ...tournament, poules: newPoules });
+  };
+
+  // Activation / Désactivation d'une entité dans une Phase Finale (8E, QUART, DEMI, F, F2)
+  // Cumulable : permet de suivre le parcours complet (Poule -> 8e -> 1/4 -> 1/2 -> Finale)
+  const toggleFinalPhase = (entityId, phaseKey) => {
+    const newPoules = { ...(tournament.poules || {}) };
+    const current = newPoules[phaseKey] || [];
+    if (current.includes(entityId)) {
+      newPoules[phaseKey] = current.filter((id) => id !== entityId);
+    } else {
+      newPoules[phaseKey] = [...current, entityId];
+    }
+    onUpdate({ ...tournament, poules: newPoules });
+  };
+
+  // Ajouter / Retirer une poule de qualification (de 4 jusqu'à 12 poules : A..L)
+  const changePouleCount = (delta) => {
+    const currentCount = getActivePouleCount(tournament);
+    const nextCount = Math.min(
+      ALL_POULE_DEFS.length,
+      Math.max(4, currentCount + delta)
+    );
+    onUpdate({ ...tournament, pouleCount: nextCount });
+  };
+
+  // Mise à jour de la plage de tours (minTour / maxTour) d'une phase finale
+  const updatePhaseConfig = (phaseKey, field, value) => {
+    const prevCfg = tournament.phaseConfig || {};
+    const phaseObj = prevCfg[phaseKey] || { minTour: 6, maxTour: "" };
+    onUpdate({
+      ...tournament,
+      phaseConfig: {
+        ...prevCfg,
+        [phaseKey]: {
+          ...phaseObj,
+          [field]: value,
+        },
+      },
+    });
   };
 
   const renderView = () => {
@@ -1404,12 +2240,20 @@ const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
           onRemove={removeReg}
           isTeamMode={tournament.isTeamMode}
           existingTeams={tournament.teams || []}
+          savedTeams={savedTeams}
           onAddTeam={addTeam}
+          onDeleteGlobalTeam={onDeleteGlobalTeam}
         />
       );
     if (view === "POULES")
       return (
-        <PouleManagement tournament={tournament} onUpdatePoule={updatePoule} />
+        <PouleManagement
+          tournament={tournament}
+          onUpdateQualifPoule={updateQualificationPoule}
+          onToggleFinalPhase={toggleFinalPhase}
+          onChangePouleCount={changePouleCount}
+          onUpdatePhaseConfig={updatePhaseConfig}
+        />
       );
     if (view === "MATCH") {
       if (editingMatchId)
@@ -1419,10 +2263,16 @@ const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
             onUpdate={onUpdate}
             editingMatchId={editingMatchId}
             clearEditing={() => setEditingMatchId(null)}
+            notify={notify}
           />
         );
-      // Toujours retourner la grille (4 joueurs) pour les nouvelles saisies, individuel comme équipe
-      return <TeamMatchSheet tournament={tournament} onUpdate={onUpdate} />;
+      return (
+        <TeamMatchSheet
+          tournament={tournament}
+          onUpdate={onUpdate}
+          notify={notify}
+        />
+      );
     }
     if (view === "RANKING")
       return <TournamentRanking tournament={tournament} />;
@@ -1432,11 +2282,13 @@ const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
           tournament={tournament}
           onUpdate={onUpdate}
           onEdit={handleEdit}
+          askConfirm={askConfirm}
+          notify={notify}
         />
       );
   };
-  // MODIFICATION ICI POUR LARGIR LE CONTENEUR SUR LA VUE DE MATCH PAR EQUIPE
-  const isWideView = view === "MATCH"; // S'applique désormais à tout le monde vu qu'ils partagent la même saisie
+
+  const isWideView = view === "MATCH" || view === "POULES";
 
   return (
     <div className="min-h-screen bg-slate-100 font-sans pb-24 print:bg-white print:p-0">
@@ -1459,7 +2311,9 @@ const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
                   </span>
                 )}
               </div>
-              <div className="text-[10px] opacity-70">Table 3 Joueurs</div>
+              <div className="text-[10px] opacity-70">
+                Table 3 Joueurs • V2027
+              </div>
             </div>
           </div>
           <span className="bg-[#d4af37] text-[#0a1930] px-2 rounded text-xs font-bold">
@@ -1485,7 +2339,6 @@ const TournamentInterface = ({ tournament, allMembers, onUpdate, onBack }) => {
           active={view === "REGISTRATION"}
           onClick={() => setView("REGISTRATION")}
         />
-        {/* L'onglet POULES est maintenant visible dans les deux modes (Individuel et Equipe) */}
         <NavBtn
           icon={Grid}
           label="POULES"
@@ -1543,35 +2396,109 @@ const RegistrationDesk = ({
   onRemove,
   isTeamMode,
   existingTeams,
+  savedTeams = [],
   onAddTeam,
+  onDeleteGlobalTeam,
 }) => {
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [newTeamName, setNewTeamName] = useState("");
+  const [showMemoryTeams, setShowMemoryTeams] = useState(false);
+
+  // Équipes en mémoire pas encore ajoutées au tournoi courant
+  const availableSavedTeams = useMemo(() => {
+    const q = newTeamName.trim().toLowerCase();
+    return savedTeams
+      .filter((t) => !existingTeams.includes(t))
+      .filter((t) => !q || t.toLowerCase().includes(q))
+      .sort((a, b) => a.localeCompare(b, "fr"));
+  }, [savedTeams, existingTeams, newTeamName]);
+
   return (
     <div className="space-y-4">
       {isTeamMode && (
         <div className="bg-white p-4 rounded-xl shadow border-l-8 border-indigo-500">
-          <h3 className="font-bold text-indigo-900 mb-2 flex items-center gap-2">
-            <Briefcase size={18} /> Gestion des Équipes
-          </h3>
+          <div className="flex justify-between items-center mb-2">
+            <h3 className="font-bold text-indigo-900 flex items-center gap-2">
+              <Briefcase size={18} /> Gestion des Équipes
+            </h3>
+            {savedTeams.length > 0 && (
+              <button
+                onClick={() => setShowMemoryTeams(!showMemoryTeams)}
+                className="text-[11px] font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg flex items-center gap-1"
+              >
+                <Layers size={12} />
+                Mémoire ({availableSavedTeams.length})
+                {showMemoryTeams ? (
+                  <ChevronUp size={12} />
+                ) : (
+                  <ChevronDown size={12} />
+                )}
+              </button>
+            )}
+          </div>
           <div className="flex gap-2 mb-3">
             <input
               type="text"
-              placeholder="Nom nouvelle équipe..."
+              placeholder="Nom nouvelle équipe ou filtrer mémoire..."
               value={newTeamName}
               onChange={(e) => setNewTeamName(e.target.value)}
               className="flex-1 border p-2 rounded text-sm"
             />
             <button
               onClick={() => {
+                if (!newTeamName.trim()) return;
                 onAddTeam(newTeamName);
+                setSelectedTeam(newTeamName.trim());
                 setNewTeamName("");
               }}
               className="bg-indigo-600 text-white px-3 py-2 rounded font-bold text-sm"
+              title="Ajouter au tournoi et mémoriser"
             >
               +
             </button>
           </div>
+
+          {/* ÉQUIPES EN MÉMOIRE (AJOUT EN 1 CLIC SANS RETAPER) */}
+          {(showMemoryTeams || newTeamName.trim().length > 0) &&
+            availableSavedTeams.length > 0 && (
+              <div className="mb-3 p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="text-[10px] font-black uppercase text-slate-400 mb-2">
+                  Équipes en mémoire — cliquez pour ajouter au tournoi :
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                  {availableSavedTeams.map((t) => (
+                    <div
+                      key={t}
+                      className="inline-flex items-center bg-white border border-indigo-200 rounded-full overflow-hidden shadow-sm"
+                    >
+                      <button
+                        onClick={() => {
+                          onAddTeam(t);
+                          setSelectedTeam(t);
+                          setNewTeamName("");
+                        }}
+                        className="px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-50 flex items-center gap-1"
+                      >
+                        <Plus size={11} /> {t}
+                      </button>
+                      {onDeleteGlobalTeam && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteGlobalTeam(t);
+                          }}
+                          className="pr-2 pl-1 py-1 text-slate-300 hover:text-red-500"
+                          title="Retirer de la mémoire globale"
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
           <div className="flex flex-wrap gap-2">
             {existingTeams.map((t) => (
               <button
@@ -1636,7 +2563,23 @@ const RegistrationDesk = ({
   );
 };
 
-const PouleManagement = ({ tournament, onUpdatePoule }) => {
+// ==============================================
+// GESTION DES POULES (>4) & PHASES FINALES (8e, 1/4, 1/2, F1, F2)
+// ==============================================
+const PouleManagement = ({
+  tournament,
+  onUpdateQualifPoule,
+  onToggleFinalPhase,
+  onChangePouleCount,
+  onUpdatePhaseConfig,
+}) => {
+  const [subTab, setSubTab] = useState("QUALIF"); // "QUALIF" | "FINALES"
+  const [searchFilter, setSearchFilter] = useState("");
+  const [showTourConfig, setShowTourConfig] = useState(false);
+
+  const activePouleCount = getActivePouleCount(tournament);
+  const visiblePoules = ALL_POULE_DEFS.slice(0, activePouleCount);
+
   const entities = useMemo(() => {
     if (tournament.isTeamMode) {
       const uniqueTeams = new Set();
@@ -1644,126 +2587,417 @@ const PouleManagement = ({ tournament, onUpdatePoule }) => {
         if (r.team) uniqueTeams.add(r.team);
       });
       if (tournament.teams) tournament.teams.forEach((t) => uniqueTeams.add(t));
-      return Array.from(uniqueTeams).map(t => ({ id: t, name: t }));
+      return Array.from(uniqueTeams).map((t) => ({ id: t, name: t }));
     } else {
-      return tournament.registrations.map(r => ({ id: r.playerId.toString(), name: r.name }));
+      return tournament.registrations.map((r) => ({
+        id: r.playerId.toString(),
+        name: r.name,
+        num: r.tourneyNumber,
+      }));
     }
   }, [tournament]);
 
-  const getPoule = (id) => {
-    for (const [poule, entitiesIn] of Object.entries(tournament.poules || {})) {
-      if (entitiesIn.includes(id)) return poule;
+  const filteredEntities = useMemo(() => {
+    if (!searchFilter.trim()) return entities;
+    const q = searchFilter.toLowerCase();
+    return entities.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        (e.num && e.num.toString().includes(q))
+    );
+  }, [entities, searchFilter]);
+
+  const getQualifPoule = (id) => {
+    for (const def of ALL_POULE_DEFS) {
+      if (tournament.poules?.[def.key]?.includes(id)) return def.key;
     }
     return "";
   };
 
+  const isInPhase = (id, phaseKey) => {
+    return (tournament.poules?.[phaseKey] || []).includes(id);
+  };
+
+  const getEntityDisplayName = (eId) => {
+    if (tournament.isTeamMode) return eId;
+    const r = tournament.registrations.find(
+      (x) => x.playerId.toString() === eId
+    );
+    return r ? `#${r.tourneyNumber} ${r.name}` : eId;
+  };
+
   return (
     <div className="space-y-4">
-      <div className="bg-white p-4 rounded-xl shadow border-l-8 border-purple-600">
-        <h3 className="font-bold text-lg text-purple-900 mb-2 flex items-center gap-2">
-          <Grid /> Répartition des Poules
-        </h3>
-        <p className="text-xs text-slate-500 mb-4">
-          Assignez chaque {tournament.isTeamMode ? "équipe" : "joueur"} à une poule (A, B, C, D...).
-        </p>
-        <div className="space-y-2">
-          {entities.map((entity) => (
-            <div
-              key={entity.id}
-              className="flex items-center justify-between bg-slate-50 p-3 rounded-lg"
-            >
-              <span className="font-bold text-slate-700">{entity.name}</span>
-              <div className="flex gap-1">
-                {["A", "B", "C", "D", "F", "F2"].map((p) => {
-                  const isActive = getPoule(entity.id) === p;
-                  const isFinale = p === "F" || p === "F2";
-                  return (
-                    <button
-                      key={p}
-                      onClick={() => onUpdatePoule(entity.id, isActive ? null : p)}
-                      className={`w-8 h-8 rounded-full font-black text-xs border transition-all ${
-                        isActive
-                          ? isFinale
-                            ? "bg-[#d4af37] text-[#0a1930] border-[#d4af37] scale-110 shadow-lg"
-                            : "bg-purple-600 text-white border-purple-600"
-                          : "bg-white text-slate-400 border-slate-200"
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
+      {/* SÉLECTEUR D'ONGLET : POULES DE QUALIF vs PHASES FINALES */}
+      <div className="bg-white p-2 rounded-xl shadow flex gap-2 border border-slate-200">
+        <button
+          onClick={() => setSubTab("QUALIF")}
+          className={`flex-1 py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+            subTab === "QUALIF"
+              ? "bg-purple-700 text-white shadow-md"
+              : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+          }`}
+        >
+          <Grid size={16} /> Poules ({activePouleCount})
+        </button>
+        <button
+          onClick={() => setSubTab("FINALES")}
+          className={`flex-1 py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+            subTab === "FINALES"
+              ? "bg-[#0a1930] text-[#d4af37] shadow-md border border-[#d4af37]"
+              : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+          }`}
+        >
+          <Crown size={16} /> Phases Finales (8e → F)
+        </button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        {["F", "F2", "A", "B", "C", "D"].map((p) => {
-          const entitiesIn = tournament.poules?.[p] || [];
-          if (entitiesIn.length === 0) return null;
-          const isFinale = p === "F" || p === "F2";
-          return (
-            <div
-              key={p}
-              className={`bg-white p-3 rounded-xl shadow-sm border ${
-                isFinale ? "border-[#d4af37] col-span-2" : "border-slate-200"
-              }`}
-            >
-              <div
-                className={`text-xs font-black uppercase mb-2 border-b pb-1 ${
-                  isFinale
-                    ? "text-[#d4af37] flex items-center gap-2"
-                    : "text-purple-600"
-                }`}
-              >
-                {p === "F" ? (
-                  <>
-                    <Crown size={12} /> FINALE F1
-                  </>
-                ) : p === "F2" ? (
-                  <>
-                    <Trophy size={12} /> FINALE F2
-                  </>
-                ) : (
-                  `Poule ${p}`
+
+      {/* BARRE DE RECHERCHE RAPIDE */}
+      <div className="relative">
+        <input
+          type="text"
+          value={searchFilter}
+          onChange={(e) => setSearchFilter(e.target.value)}
+          placeholder={`Filtrer une ${
+            tournament.isTeamMode ? "équipe" : "fiche joueur"
+          }...`}
+          className="w-full p-2.5 pl-9 bg-white border border-slate-300 rounded-xl text-sm font-bold focus:border-[#d4af37] outline-none shadow-sm"
+        />
+        <Search size={16} className="absolute left-3 top-3 text-slate-400" />
+      </div>
+
+      {subTab === "QUALIF" ? (
+        <>
+          {/* PANNEAU POULES DE QUALIFICATION (EXTENSIBLE JUSQU'À 12 POULES) */}
+          <div className="bg-white p-4 rounded-xl shadow border-l-8 border-purple-600">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <div>
+                <h3 className="font-bold text-lg text-purple-900 flex items-center gap-2">
+                  <Grid size={18} /> Répartition des Poules
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Assignez chaque {tournament.isTeamMode ? "équipe" : "joueur"}{" "}
+                  à sa poule de qualification.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {activePouleCount > 4 && (
+                  <button
+                    onClick={() => onChangePouleCount(-1)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs"
+                    title="Réduire le nombre de poules affichées"
+                  >
+                    - Poule
+                  </button>
+                )}
+                {activePouleCount < ALL_POULE_DEFS.length && (
+                  <button
+                    onClick={() => onChangePouleCount(1)}
+                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-black text-xs flex items-center gap-1 shadow-sm"
+                  >
+                    <Plus size={14} /> Ajouter Poule{" "}
+                    {ALL_POULE_DEFS[activePouleCount].label}
+                  </button>
                 )}
               </div>
-              <ul className="text-xs space-y-1">
-                {entitiesIn.map((eId) => {
-                  let dName = eId;
-                  if (!tournament.isTeamMode) {
-                    const r = tournament.registrations.find(x => x.playerId.toString() === eId);
-                    if (r) dName = r.name;
-                  }
-                  return (
-                    <li key={eId} className="font-bold">
-                      • {dName}
-                    </li>
-                  );
-                })}
-              </ul>
             </div>
-          );
-        })}
-      </div>
+
+            <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
+              {filteredEntities.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-6 italic">
+                  Aucune {tournament.isTeamMode ? "équipe" : "inscription"}{" "}
+                  trouvée.
+                </div>
+              ) : (
+                filteredEntities.map((entity) => {
+                  const currentPoule = getQualifPoule(entity.id);
+                  return (
+                    <div
+                      key={entity.id}
+                      className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-lg border border-slate-100"
+                    >
+                      <span className="font-bold text-slate-700 text-sm">
+                        {entity.num ? `#${entity.num} ` : ""}
+                        {entity.name}
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {visiblePoules.map((pDef) => {
+                          const isActive = currentPoule === pDef.key;
+                          return (
+                            <button
+                              key={pDef.key}
+                              onClick={() =>
+                                onUpdateQualifPoule(
+                                  entity.id,
+                                  isActive ? null : pDef.key
+                                )
+                              }
+                              className={`w-8 h-8 rounded-full font-black text-xs border transition-all ${
+                                isActive
+                                  ? "bg-purple-600 text-white border-purple-600 scale-105 shadow"
+                                  : "bg-white text-slate-400 border-slate-200 hover:border-purple-300"
+                              }`}
+                            >
+                              {pDef.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* RÉCAPITULATIF DES POULES ACTIVES */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {visiblePoules.map((pDef) => {
+              const entitiesIn = tournament.poules?.[pDef.key] || [];
+              if (entitiesIn.length === 0) return null;
+              return (
+                <div
+                  key={pDef.key}
+                  className="bg-white p-3 rounded-xl shadow-sm border border-slate-200"
+                >
+                  <div className="text-xs font-black uppercase mb-2 border-b pb-1 text-purple-600 flex justify-between items-center">
+                    <span>Poule {pDef.label}</span>
+                    <span className="bg-purple-100 text-purple-800 px-1.5 rounded text-[10px]">
+                      {entitiesIn.length}
+                    </span>
+                  </div>
+                  <ul className="text-xs space-y-1 max-h-40 overflow-y-auto">
+                    {entitiesIn.map((eId) => (
+                      <li key={eId} className="font-bold truncate">
+                        - {getEntityDisplayName(eId)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <>
+          {/* PANNEAU PHASES FINALES : 8e, 1/4, 1/2, FINALE F1, FINALE F2 */}
+          <div className="bg-white p-4 rounded-xl shadow border-l-8 border-[#d4af37]">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <div>
+                <h3 className="font-bold text-lg text-[#0a1930] flex items-center gap-2">
+                  <Crown size={18} className="text-[#d4af37]" /> Phases Finales
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Qualifiez les {tournament.isTeamMode ? "équipes" : "joueurs"}{" "}
+                  pour les 8e, Quarts, Demis et Finales sans perdre leur poule
+                  d&apos;origine.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowTourConfig(!showTourConfig)}
+                className="px-3 py-1.5 rounded-lg bg-[#0a1930] text-[#d4af37] font-bold text-xs flex items-center gap-1.5 shadow-sm"
+              >
+                <Sliders size={14} />{" "}
+                {showTourConfig ? "Masquer Tours" : "Configurer Tours"}
+              </button>
+            </div>
+
+            {/* CONFIGURATION OPTIONNELLE DES TOURS PAR PHASE FINALE */}
+            {showTourConfig && (
+              <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 animate-in fade-in">
+                <div className="text-[11px] font-black uppercase text-slate-600 mb-1">
+                  Plage de tours comptabilisés (Reset des scores par phase)
+                </div>
+                <p className="text-[11px] text-slate-500 mb-2">
+                  Par défaut, chaque phase finale compte à partir du Tour 6.
+                  Ajustez les tours min/max si votre tournoi enchaîne 8e, Quarts,
+                  Demis puis Finale.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {FINAL_PHASE_DEFS.map((phase) => {
+                    const cfg = tournament.phaseConfig?.[phase.key] || {};
+                    const minVal =
+                      cfg.minTour !== undefined
+                        ? cfg.minTour
+                        : phase.defaultMinTour;
+                    const maxVal = cfg.maxTour !== undefined ? cfg.maxTour : "";
+                    return (
+                      <div
+                        key={phase.key}
+                        className="flex items-center justify-between bg-white p-2 rounded-lg border border-slate-200 text-xs"
+                      >
+                        <span className="font-black text-slate-700">
+                          {phase.label}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-slate-400 font-bold">
+                            De T
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            value={minVal}
+                            onChange={(e) =>
+                              onUpdatePhaseConfig(
+                                phase.key,
+                                "minTour",
+                                e.target.value
+                              )
+                            }
+                            className="w-12 p-1 border rounded text-center font-bold bg-slate-50"
+                          />
+                          <span className="text-[10px] text-slate-400 font-bold">
+                            à T
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="∞"
+                            value={maxVal}
+                            onChange={(e) =>
+                              onUpdatePhaseConfig(
+                                phase.key,
+                                "maxTour",
+                                e.target.value
+                              )
+                            }
+                            className="w-12 p-1 border rounded text-center font-bold bg-slate-50"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
+              {filteredEntities.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-6 italic">
+                  Aucune {tournament.isTeamMode ? "équipe" : "inscription"}{" "}
+                  trouvée.
+                </div>
+              ) : (
+                filteredEntities.map((entity) => {
+                  const qPouleKey = getQualifPoule(entity.id);
+                  const qPouleLabel = qPouleKey
+                    ? getPouleDef(qPouleKey)?.label
+                    : null;
+                  return (
+                    <div
+                      key={entity.id}
+                      className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-lg border border-slate-100"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-700 text-sm">
+                          {entity.num ? `#${entity.num} ` : ""}
+                          {entity.name}
+                        </span>
+                        {qPouleLabel && (
+                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">
+                            P.{qPouleLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {FINAL_PHASE_DEFS.map((phase) => {
+                          const active = isInPhase(entity.id, phase.key);
+                          return (
+                            <button
+                              key={phase.key}
+                              onClick={() =>
+                                onToggleFinalPhase(entity.id, phase.key)
+                              }
+                              className={`px-2.5 h-8 rounded-full font-black text-xs border transition-all ${
+                                active
+                                  ? phase.btnActive
+                                  : "bg-white text-slate-400 border-slate-200 hover:border-slate-400"
+                              }`}
+                            >
+                              {phase.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* RÉCAPITULATIF DES PHASES FINALES ACTIVES */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {FINAL_PHASE_DEFS.map((phase) => {
+              const entitiesIn = tournament.poules?.[phase.key] || [];
+              if (entitiesIn.length === 0) return null;
+              return (
+                <div
+                  key={phase.key}
+                  className={`bg-white p-3 rounded-xl shadow-sm border ${
+                    phase.key === "F" || phase.key === "F2"
+                      ? "border-[#d4af37]"
+                      : "border-slate-200"
+                  }`}
+                >
+                  <div className="text-xs font-black uppercase mb-2 border-b pb-1 flex justify-between items-center">
+                    <span className="flex items-center gap-1.5 text-[#0a1930]">
+                      {phase.key === "F" ? (
+                        <Crown size={14} className="text-[#d4af37]" />
+                      ) : (
+                        <Trophy size={14} className="text-amber-500" />
+                      )}
+                      {phase.label}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                      {entitiesIn.length} •{" "}
+                      {getPhaseTourRangeLabel(
+                        phase.key,
+                        tournament.phaseConfig
+                      )}
+                    </span>
+                  </div>
+                  <ul className="text-xs space-y-1 max-h-40 overflow-y-auto">
+                    {entitiesIn.map((eId) => (
+                      <li key={eId} className="font-bold truncate">
+                        - {getEntityDisplayName(eId)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 };
 
-const TeamMatchSheet = ({ tournament, onUpdate }) => {
-  // 4 Slots for Players
+const TeamMatchSheet = ({ tournament, onUpdate, notify }) => {
   const [players, setPlayers] = useState([null, null, null, null]);
-  // 8 Games x 4 Players Grid (Initialize with 8 games by default)
-  // grid[gameIndex][playerIndex] = score
   const [grid, setGrid] = useState(
     Array(8)
       .fill(null)
       .map(() => [null, null, null, null])
   );
-  const [activeCell, setActiveCell] = useState(null); // { r: gameIdx, c: playerIdx }
-  const [tourNum, setTourNum] = useState(tournament.lastTourNum || ""); // PERSISTANCE DU TOUR
-  const [nextPlayerToFocus, setNextPlayerToFocus] = useState(0); // FOCUS TRACKER
+  const [activeCell, setActiveCell] = useState(null);
+  const [tourNum, setTourNum] = useState(tournament.lastTourNum || "");
+  const [nextPlayerToFocus, setNextPlayerToFocus] = useState(0);
+  const [showMissingList, setShowMissingList] = useState(false);
+  const [scopeOverride, setScopeOverride] = useState("AUTO");
+
+  // Dès qu'on change de numéro de tour, on recale automatiquement le garde-fou sur la phase du tour
+  useEffect(() => {
+    setScopeOverride("AUTO");
+    setShowMissingList(false);
+  }, [tourNum]);
+
+  // Calcul en temps réel du garde-fou pour le tour courant
+  const tourGuard = useMemo(
+    () => computeTourGuardStats(tournament, tourNum, scopeOverride),
+    [tournament, tourNum, scopeOverride]
+  );
 
   const addGameColumn = () => {
     setGrid([...grid, [null, null, null, null]]);
@@ -1775,7 +3009,6 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
     newGrid[activeCell.r][activeCell.c] = score;
     setGrid(newGrid);
 
-    // Déplacement automatique vers la prochaine case valide du joueur
     let nextGameIdx = activeCell.r + 1;
     while (nextGameIdx < grid.length) {
       if (!isBlackedOut(activeCell.c, nextGameIdx)) {
@@ -1784,50 +3017,72 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
       }
       nextGameIdx++;
     }
-
-    // Si plus de case, on désélectionne
     setActiveCell(null);
   };
 
   const isBlackedOut = (pIdx, gIdx) => {
-    // Joueur 1 (index 0) ne joue pas P1 (0) et P2 (1)
     if (pIdx === 0 && (gIdx === 0 || gIdx === 1)) return true;
-    // Joueur 2 (index 1) ne joue pas P3 (2) et P4 (3)
     if (pIdx === 1 && (gIdx === 2 || gIdx === 3)) return true;
-    // Joueur 3 (index 2) ne joue pas P5 (4) et P6 (5)
     if (pIdx === 2 && (gIdx === 4 || gIdx === 5)) return true;
-    // Joueur 4 (index 3) ne joue pas P7 (6) et P8 (7)
     if (pIdx === 3 && (gIdx === 6 || gIdx === 7)) return true;
     return false;
   };
 
   const validateAndSave = () => {
-    // Validate Inputs
-    if (players.some((p) => p === null))
-      return alert("Sélectionnez les 4 joueurs du tour !");
-    if (!tourNum) return alert("Veuillez saisir le numéro du tour !");
+    if (players.some((p) => p === null)) {
+      notify("Sélectionnez les 4 joueurs du tour !", "error");
+      return;
+    }
+    if (new Set(players).size !== 4) {
+      notify(
+        "Un même joueur est sélectionné plusieurs fois sur cette feuille !",
+        "error"
+      );
+      return;
+    }
+    if (!tourNum) {
+      notify("Veuillez saisir le numéro du tour !", "error");
+      return;
+    }
+
+    // GARDE-FOU ANTI-DOUBLE SAISIE SUR LE MÊME TOUR
+    if (tourGuard.valid) {
+      const alreadyScoredPlayers = players
+        .filter((pid) => tourGuard.scoredIds.has(pid))
+        .map((pid) => {
+          const r = tournament.registrations.find((x) => x.playerId === pid);
+          return r ? `#${r.tourneyNumber} ${r.name}` : `#${pid}`;
+        });
+      if (alreadyScoredPlayers.length > 0) {
+        notify(
+          `Saisie bloquée sur TOUR ${tourGuard.tourNum} : score déjà enregistré pour ${alreadyScoredPlayers.join(
+            ", "
+          )} !`,
+          "error"
+        );
+        return;
+      }
+    }
 
     let newGames = [];
-    // Loop through each game
     for (let gIdx = 0; gIdx < grid.length; gIdx++) {
       const gameScores = grid[gIdx];
       const filledScores = gameScores
         .map((s, pIdx) => ({ playerId: players[pIdx], score: s }))
         .filter((x) => x.score !== null);
 
-      // If line is empty, skip
       if (filledScores.length === 0) continue;
 
-      // Rule: Exactly 3 players must play (unless logic is blacked out, but here we count filled scores)
       if (filledScores.length !== 3) {
-        return alert(
+        notify(
           `Erreur Partie ${
             gIdx + 1
-          } : Il faut exactement 3 scores (1 joueur ne joue pas).`
+          } : Il faut exactement 3 scores (1 joueur ne joue pas).`,
+          "error"
         );
+        return;
       }
 
-      // Rule: Balance
       let give = 0,
         take = 0;
       const sVals = filledScores.map((x) => x.score);
@@ -1836,56 +3091,58 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
         if (x === 4) give += 1;
         if (x === -1) take += 1;
       });
-      if (give !== take)
-        return alert(
+      if (give !== take) {
+        notify(
           `Erreur Partie ${
             gIdx + 1
-          } : Balance incorrecte (${give} donnés / ${take} reçus).`
+          } : Balance incorrecte (${give} donnés / ${take} reçus).`,
+          "error"
         );
+        return;
+      }
 
-      // Rule: Cochons checks
-      if (sVals.includes(5) && sVals.filter((x) => x === -1).length !== 2)
-        return alert(`Erreur Partie ${gIdx + 1} : +5 nécessite deux -1.`);
-      if (sVals.includes(4) && sVals.filter((x) => x === -1).length < 1)
-        return alert(`Erreur Partie ${gIdx + 1} : +4 nécessite un -1.`);
+      if (sVals.includes(5) && sVals.filter((x) => x === -1).length !== 2) {
+        notify(`Erreur Partie ${gIdx + 1} : +5 nécessite deux -1.`, "error");
+        return;
+      }
+      if (sVals.includes(4) && sVals.filter((x) => x === -1).length < 1) {
+        notify(`Erreur Partie ${gIdx + 1} : +4 nécessite un -1.`, "error");
+        return;
+      }
 
-      // Create Game Object
       newGames.push({
-        id: Date.now() + gIdx, // Unique ID sequence
+        id: Date.now() + gIdx,
         date: new Date().toLocaleDateString("fr-FR"),
         time: new Date().toLocaleTimeString("fr-FR", {
           hour: "2-digit",
           minute: "2-digit",
         }),
-        table: `TOUR ${tourNum}`, // USE TOUR NUMBER HERE
+        table: `TOUR ${tourNum}`,
         results: filledScores,
       });
     }
 
-    if (newGames.length === 0) return alert("Aucune partie saisie !");
+    if (newGames.length === 0) {
+      notify("Aucune partie saisie !", "warning");
+      return;
+    }
 
-    // Save All with lastTourNum
     onUpdate({
       ...tournament,
       games: [...newGames, ...tournament.games],
       lastTourNum: tourNum,
     });
 
-    alert(`Tour Validé ! (${newGames.length} matchs ajoutés)`);
+    notify(`Tour Validé ! (${newGames.length} matchs ajoutés)`);
 
-    // Reset Grid (Scores)
     setGrid(
       Array(8)
         .fill(null)
         .map(() => [null, null, null, null])
     );
-
-    // Reset Players (Amélioration Rapidité)
     setPlayers([null, null, null, null]);
-    setNextPlayerToFocus(0); // RESET FOCUS
-    setActiveCell(null); // RESET ACTIVE CELL TO HIDE BAR
-
-    // On ne reset PAS tourNum
+    setNextPlayerToFocus(0);
+    setActiveCell(null);
   };
 
   return (
@@ -1895,7 +3152,6 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
           <Grid /> FEUILLE DE TOUR (4 Joueurs)
         </h3>
 
-        {/* 1. PLAYER SELECTION & TOUR NUMBER */}
         <div className="grid grid-cols-2 gap-2 mb-4">
           <div className="col-span-2 mb-2">
             <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
@@ -1909,49 +3165,187 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
               className="w-full p-2 border border-slate-300 rounded font-bold text-lg"
             />
           </div>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="relative">
-              <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">
-                Joueur {i + 1}
-              </div>
-              {players[i] ? (
-                <div className="flex justify-between items-center bg-indigo-50 p-2 rounded border border-indigo-200 h-[46px]">
-                  <span className="font-bold text-sm truncate">
-                    {
-                      tournament.registrations.find(
-                        (r) => r.playerId === players[i]
-                      )?.name
-                    }
-                  </span>
-                  <button
-                    onClick={() => {
-                      const newP = [...players];
-                      newP[i] = null;
-                      setPlayers(newP);
-                    }}
-                  >
-                    <X size={14} />
-                  </button>
+
+          {/* GARDE-FOU TOUR PAR TOUR : ALERTE DE COMPLÉTUDE */}
+          {tourGuard.valid && tourGuard.expectedPlayers.length > 0 && (
+            <div className="col-span-2 mb-2">
+              <div
+                className={`p-3 rounded-xl border-2 transition-all ${
+                  tourGuard.missingPlayers.length === 0
+                    ? "bg-emerald-50 border-emerald-400 text-emerald-900"
+                    : "bg-amber-50 border-amber-400 text-amber-900"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-black text-xs sm:text-sm">
+                    {tourGuard.missingPlayers.length === 0 ? (
+                      <CheckCircle
+                        size={18}
+                        className="text-emerald-600 shrink-0"
+                      />
+                    ) : (
+                      <ShieldAlert
+                        size={18}
+                        className="text-amber-600 shrink-0"
+                      />
+                    )}
+                    <span>
+                      TOUR {tourGuard.tourNum} ({tourGuard.scopeLabel}) :{" "}
+                      {tourGuard.missingPlayers.length === 0
+                        ? `COMPLET — Tous les joueurs (${tourGuard.expectedPlayers.length}/${tourGuard.expectedPlayers.length}) ont un score !`
+                        : `${tourGuard.missingPlayers.length} joueur(s) sans score (${
+                            tourGuard.expectedPlayers.length -
+                            tourGuard.missingPlayers.length
+                          }/${tourGuard.expectedPlayers.length} saisis)`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {tourGuard.missingPlayers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMissingList(!showMissingList)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-black flex items-center gap-1 shadow-sm"
+                      >
+                        {showMissingList ? "Masquer" : "Voir manquants"}
+                        {showMissingList ? (
+                          <ChevronUp size={12} />
+                        ) : (
+                          <ChevronDown size={12} />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ) : (
-                <PlayerSearch
-                  registeredPlayers={tournament.registrations}
-                  mode="TOURNAMENT"
-                  selectedId={null}
-                  autoFocusTrigger={nextPlayerToFocus === i} // TRIGGER FOCUS
-                  onSelect={(id) => {
-                    const newP = [...players];
-                    newP[i] = id;
-                    setPlayers(newP);
-                    setNextPlayerToFocus(i + 1); // MOVE TO NEXT
-                  }}
-                />
-              )}
+
+                {/* SÉLECTEUR RAPIDE DE PHASE (AUTO PAR DÉFAUT SELON LE NUMÉRO DU TOUR) */}
+                {tourGuard.availablePhases.length > 0 && (
+                  <div className="mt-2 pt-2 border-t border-black/10 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-black uppercase opacity-60 mr-1">
+                      Périmètre :
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setScopeOverride("AUTO")}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black border transition-all ${
+                        scopeOverride === "AUTO"
+                          ? "bg-[#0a1930] text-[#d4af37] border-[#0a1930]"
+                          : "bg-white/70 text-slate-600 border-slate-300 hover:bg-white"
+                      }`}
+                    >
+                      Auto
+                    </button>
+                    {tourGuard.availablePhases.map((ap) => (
+                      <button
+                        key={ap.def.key}
+                        type="button"
+                        onClick={() => setScopeOverride(ap.def.key)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black border transition-all ${
+                          scopeOverride === ap.def.key
+                            ? "bg-[#0a1930] text-[#d4af37] border-[#0a1930]"
+                            : "bg-white/70 text-slate-600 border-slate-300 hover:bg-white"
+                        }`}
+                      >
+                        {ap.def.short} ({ap.players.length})
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setScopeOverride("ALL")}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black border transition-all ${
+                        scopeOverride === "ALL"
+                          ? "bg-[#0a1930] text-[#d4af37] border-[#0a1930]"
+                          : "bg-white/70 text-slate-600 border-slate-300 hover:bg-white"
+                      }`}
+                    >
+                      Tous ({tournament.registrations.length})
+                    </button>
+                  </div>
+                )}
+
+                {showMissingList && tourGuard.missingPlayers.length > 0 && (
+                  <div className="mt-2.5 pt-2.5 border-t border-amber-200 max-h-40 overflow-y-auto flex flex-wrap gap-1.5">
+                    {tourGuard.missingPlayers.map((mp) => (
+                      <span
+                        key={mp.playerId}
+                        className="inline-flex items-center gap-1 bg-white border border-amber-300 text-amber-900 px-2 py-0.5 rounded-full text-xs font-bold shadow-sm"
+                      >
+                        <span className="text-[10px] font-black text-amber-600">
+                          #{mp.tourneyNumber}
+                        </span>
+                        {mp.name}
+                        {mp.team && (
+                          <span className="text-[9px] text-slate-400">
+                            ({mp.team})
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          ))}
+          )}
+
+          {[0, 1, 2, 3].map((i) => {
+            const isAlreadyScored =
+              players[i] !== null &&
+              tourGuard.valid &&
+              tourGuard.scoredIds.has(players[i]);
+            return (
+              <div key={i} className="relative">
+                <div className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">
+                  <span>Joueur {i + 1}</span>
+                  {isAlreadyScored && (
+                    <span className="text-red-600 font-black">
+                      ⚠️ Déjà saisi T{tourGuard.tourNum}
+                    </span>
+                  )}
+                </div>
+                {players[i] ? (
+                  <div
+                    className={`flex justify-between items-center p-2 rounded border h-[46px] ${
+                      isAlreadyScored
+                        ? "bg-red-50 border-red-400 text-red-800"
+                        : "bg-indigo-50 border-indigo-200"
+                    }`}
+                  >
+                    <span className="font-bold text-sm truncate">
+                      {
+                        tournament.registrations.find(
+                          (r) => r.playerId === players[i]
+                        )?.name
+                      }
+                    </span>
+                    <button
+                      onClick={() => {
+                        const newP = [...players];
+                        newP[i] = null;
+                        setPlayers(newP);
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <PlayerSearch
+                    registeredPlayers={tournament.registrations}
+                    mode="TOURNAMENT"
+                    selectedId={null}
+                    alreadyScoredIds={tourGuard.valid ? tourGuard.scoredIds : null}
+                    autoFocusTrigger={nextPlayerToFocus === i}
+                    onSelect={(id) => {
+                      const newP = [...players];
+                      newP[i] = id;
+                      setPlayers(newP);
+                      setNextPlayerToFocus(i + 1);
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
-        {/* 2. GRID ENTRY */}
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-center border-collapse min-w-[800px]">
             <thead>
@@ -1977,7 +3371,6 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
             </thead>
             <tbody>
               {[0, 1, 2, 3].map((pIdx) => {
-                // Calculate row total
                 const rowTotal = grid.reduce((sum, gameRow) => {
                   const val = gameRow[pIdx];
                   return sum + (val || 0);
@@ -2043,7 +3436,6 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
           </table>
         </div>
 
-        {/* 3. SCORE PICKER */}
         {activeCell && (
           <div className="fixed bottom-0 left-0 w-full p-2 bg-slate-800 z-[60] flex justify-center gap-2 animate-in slide-in-from-bottom-2 border-t border-[#d4af37] pb-8">
             {[5, 4, 2, 1].map((s) => (
@@ -2081,15 +3473,22 @@ const TeamMatchSheet = ({ tournament, onUpdate }) => {
   );
 };
 
-const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
-  // Initialisation intelligente de la table
+const MatchEntry = ({
+  tournament,
+  onUpdate,
+  editingMatchId,
+  clearEditing,
+  notify,
+}) => {
   const initialTable = useMemo(() => {
     if (editingMatchId) {
       const m = tournament.games.find((g) => g.id === editingMatchId);
       return m ? m.table : "";
     }
-    return tournament.lastTableNum ? parseInt(tournament.lastTableNum) + 1 : "";
-  }, [tournament.lastTableNum, editingMatchId]);
+    return tournament.lastTableNum
+      ? parseInt(tournament.lastTableNum, 10) + 1
+      : "";
+  }, [tournament.lastTableNum, editingMatchId, tournament.games]);
 
   const [tableNum, setTableNum] = useState(initialTable);
   const [slots, setSlots] = useState([
@@ -2098,8 +3497,8 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
     { playerId: null, score: null, score2: null },
   ]);
   const [error, setError] = useState(null);
-  const [activeCell, setActiveCell] = useState(null); // { row: 0-2, col: 'score'|'score2' }
-  const [nextPlayerToFocus, setNextPlayerToFocus] = useState(0); // FOCUS TRACKER
+  const [activeCell, setActiveCell] = useState(null);
+  const [nextPlayerToFocus, setNextPlayerToFocus] = useState(0);
 
   useEffect(() => {
     if (editingMatchId) {
@@ -2115,9 +3514,8 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
         );
       }
     } else {
-      // Si on n'édite pas, on garde la logique d'incrémentation
       if (!tableNum && tournament.lastTableNum) {
-        setTableNum(parseInt(tournament.lastTableNum) + 1);
+        setTableNum(parseInt(tournament.lastTableNum, 10) + 1);
       }
       setSlots([
         { playerId: null, score: null, score2: null },
@@ -2151,13 +3549,30 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
     if (slots.some((x) => !x.playerId)) return "Joueur manquant";
     if (new Set(slots.map((x) => x.playerId)).size !== 3) return "Doublon";
 
-    // Validate Game 1
+    // Garde-fou anti-double saisie sur le même tour (hors édition de ce match)
+    const parsedTour = extractTourNumber(tableNum);
+    if (parsedTour && !editingMatchId) {
+      const guard = computeTourGuardStats(tournament, parsedTour, "ALL");
+      const dupes = slots
+        .filter((s) => guard.scoredIds.has(s.playerId))
+        .map((s) => {
+          const r = tournament.registrations.find(
+            (x) => x.playerId === s.playerId
+          );
+          return r ? r.name : `#${s.playerId}`;
+        });
+      if (dupes.length > 0) {
+        return `Score déjà saisi sur TOUR ${parsedTour} pour : ${dupes.join(
+          ", "
+        )}`;
+      }
+    }
+
     const s1 = slots.map((x) => x.score);
     if (s1.some((x) => x === null)) return "Partie 1 Incomplète";
     const err1 = validateOneGame(s1);
     if (err1) return `Partie 1: ${err1}`;
 
-    // Validate Game 2 (only if partially filled)
     const s2 = slots.map((x) => x.score2);
     const hasAnyScore2 = s2.some((x) => x !== null);
     if (hasAnyScore2) {
@@ -2176,7 +3591,6 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
       return;
     }
 
-    // GAME 1
     const newGame1 = {
       id: editingMatchId || Date.now(),
       time: new Date().toLocaleTimeString("fr-FR", {
@@ -2192,31 +3606,28 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
       ? tournament.games.map((g) => (g.id === editingMatchId ? newGame1 : g))
       : [newGame1, ...tournament.games];
 
-    // GAME 2 (If exists)
     const hasAnyScore2 = slots.some((x) => x.score2 !== null);
     if (hasAnyScore2 && !editingMatchId) {
       const newGame2 = {
-        id: Date.now() + 1, // Ensure different ID
+        id: Date.now() + 1,
         time: new Date().toLocaleTimeString("fr-FR", {
           hour: "2-digit",
           minute: "2-digit",
         }),
         date: new Date().toLocaleDateString("fr-FR"),
-        table: tableNum, // Same table
+        table: tableNum,
         results: slots.map((s) => ({ playerId: s.playerId, score: s.score2 })),
       };
       newGames = [newGame2, ...newGames];
     }
 
-    // SAUVEGARDE AVEC MISE A JOUR DE LA DERNIERE TABLE
     onUpdate({
       ...tournament,
       games: newGames,
-      lastTableNum: parseInt(tableNum), // On retient la table validée
+      lastTableNum: parseInt(tableNum, 10) || tournament.lastTableNum,
     });
 
-    // PREPARATION DU COUP SUIVANT (AUTO INCREMENT)
-    setTableNum(parseInt(tableNum) + 1);
+    setTableNum(parseInt(tableNum, 10) ? parseInt(tableNum, 10) + 1 : tableNum);
     setSlots([
       { playerId: null, score: null, score2: null },
       { playerId: null, score: null, score2: null },
@@ -2224,14 +3635,14 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
     ]);
     clearEditing();
     setError(null);
-    setNextPlayerToFocus(0); // RESET FOCUS SUR JOUEUR 1
-    setActiveCell(null); // RESET ACTIVE CELL TO HIDE BAR
-    alert(
+    setNextPlayerToFocus(0);
+    setActiveCell(null);
+    notify(
       editingMatchId
-        ? "Modifié"
+        ? "Match modifié."
         : hasAnyScore2
-        ? "2 Parties Validées"
-        : "Validé"
+        ? "2 Parties Validées."
+        : "Partie Validée."
     );
   };
 
@@ -2245,8 +3656,6 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
     });
     setSlots(newSlots);
 
-    // Auto-advance logic
-    // Order: P1(J1)->P1(J2)->P1(J3) -> P2(J1)->P2(J2)->P2(J3) -> Done
     let nextCell = null;
     if (activeCell.col === "score") {
       if (activeCell.row < 2) {
@@ -2267,23 +3676,25 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
   return (
     <div className="space-y-4">
       {editingMatchId && (
-        <div className="bg-amber-100 p-2 text-sm text-amber-800 flex justify-between">
+        <div className="bg-amber-100 p-2 text-sm text-amber-800 flex justify-between rounded-lg">
           <span>Modification en cours (Partie 1 seulement)</span>
-          <button onClick={clearEditing}>Annuler</button>
+          <button onClick={clearEditing} className="font-bold underline">
+            Annuler
+          </button>
         </div>
       )}
       {error && (
-        <div className="bg-red-100 p-2 text-red-800 text-sm font-bold">
+        <div className="bg-red-100 p-2 text-red-800 text-sm font-bold rounded-lg">
           {error}
         </div>
       )}
       <div className="bg-white p-4 rounded-xl border-l-8 border-[#2a0a10] flex justify-between items-center">
-        <h2 className="font-black text-xl">TABLE</h2>
+        <h2 className="font-black text-xl">TABLE / TOUR</h2>
         <input
-          type="number"
+          type="text"
           value={tableNum}
           onChange={(e) => setTableNum(e.target.value)}
-          className="w-20 text-4xl font-black text-center bg-slate-100 rounded"
+          className="w-32 text-2xl font-black text-center bg-slate-100 rounded p-1"
         />
       </div>
 
@@ -2318,14 +3729,14 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
                   registeredPlayers={tournament.registrations}
                   mode="TOURNAMENT"
                   selectedId={slots[i].playerId}
-                  autoFocusTrigger={nextPlayerToFocus === i} // TRIGGER FOCUS
+                  autoFocusTrigger={nextPlayerToFocus === i}
                   onSelect={(id) => {
                     const s = [...slots];
                     s[i].playerId = id;
                     s[i].score = null;
                     s[i].score2 = null;
                     setSlots(s);
-                    setNextPlayerToFocus(i + 1); // MOVE TO NEXT
+                    setNextPlayerToFocus(i + 1);
                   }}
                 />
               )}
@@ -2353,8 +3764,6 @@ const MatchEntry = ({ tournament, onUpdate, editingMatchId, clearEditing }) => {
                     (r) => r.playerId === slots[i].playerId
                   )?.name
                 : `Joueur ${i + 1}`;
-
-              // CALCULATE TOTAL
               const total = (slots[i].score || 0) + (slots[i].score2 || 0);
 
               return (
@@ -2438,7 +3847,6 @@ const TournamentRanking = ({ tournament }) => {
   );
   const [expandedPlayer, setExpandedPlayer] = useState(null);
 
-  // Fonction utilitaire Delta
   const getDelta = (p) => p.counts[5] * 2 + p.counts[4] - p.counts["-1"];
 
   const ranking = useMemo(() => {
@@ -2449,13 +3857,15 @@ const TournamentRanking = ({ tournament }) => {
           const reg = tournament.registrations.find(
             (x) => x.playerId === r.playerId
           );
-          stats[r.playerId] = {
-            ...reg,
-            totalScore: 0,
-            games: 0,
-            counts: { 5: 0, 4: 0, 2: 0, 1: 0, "-1": 0 },
-            history: [],
-          };
+          if (reg) {
+            stats[r.playerId] = {
+              ...reg,
+              totalScore: 0,
+              games: 0,
+              counts: { 5: 0, 4: 0, 2: 0, 1: 0, "-1": 0 },
+              history: [],
+            };
+          }
         }
         if (stats[r.playerId]) {
           stats[r.playerId].totalScore += r.score;
@@ -2466,60 +3876,59 @@ const TournamentRanking = ({ tournament }) => {
         }
       })
     );
-    // TRI : SCORE puis DELTA
     return Object.values(stats).sort((a, b) => {
       if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
       return getDelta(b) - getDelta(a);
     });
   }, [tournament]);
 
-  // INDIVIDUAL MODE MATRIX (GLOBAL)
-  // Calcul dynamique du nombre de tours maximum
   const maxGames = useMemo(() => {
     let maxTour = 0;
-    ranking.forEach(p => {
-       p.history.forEach(h => {
-         const match = h.tour.toString().match(/TOUR\s*(\d+)/i);
-         if (match) {
-           const tNum = parseInt(match[1]);
-           if (tNum > maxTour) maxTour = tNum;
-         }
-       })
+    ranking.forEach((p) => {
+      p.history.forEach((h) => {
+        const match = h.tour?.toString().match(/TOUR\s*(\d+)/i);
+        if (match) {
+          const tNum = parseInt(match[1], 10);
+          if (tNum > maxTour) maxTour = tNum;
+        }
+      });
     });
     return Math.max(5, maxTour);
   }, [ranking]);
 
-  const getTeamRanking = (filterPoule = null) => {
+  // Liste des poules de qualification actives (A..L)
+  const activeQualifPoules = useMemo(() => {
+    return ALL_POULE_DEFS.filter(
+      (def) => (tournament.poules?.[def.key] || []).length > 0
+    );
+  }, [tournament.poules]);
+
+  // Liste des phases finales actives (dans l'ordre F1, F2, Demi, Quart, 8e)
+  const activeFinalPhases = useMemo(() => {
+    return FINAL_PHASE_DISPLAY_ORDER.map((k) => getFinalPhaseDef(k)).filter(
+      (def) => def && (tournament.poules?.[def.key] || []).length > 0
+    );
+  }, [tournament.poules]);
+
+  const isFinalPhaseKey = (key) => FINAL_PHASE_DISPLAY_ORDER.includes(key);
+
+  const getTeamRanking = (filterKey = null) => {
     const teams = {};
+    const isFinal = filterKey && isFinalPhaseKey(filterKey);
+
     ranking.forEach((p) => {
       const tName = p.team || "Sans Équipe";
 
-      // Check Poule Filter
-      if (filterPoule) {
-        const teamsInPoule = tournament.poules?.[filterPoule] || [];
-        if (!teamsInPoule.includes(tName)) return;
+      if (filterKey) {
+        const teamsInGroup = tournament.poules?.[filterKey] || [];
+        if (!teamsInGroup.includes(tName)) return;
       }
 
       if (!teams[tName]) teams[tName] = { name: tName, score: 0, players: 0 };
 
-      // LOGIQUE DE SCORE MODIFIEE POUR LA FINALE (RESET)
-      let scoreToCount = 0;
-
-      if (filterPoule === "F" || filterPoule === "F2") {
-        // Finale Rule: Only Tours 6+
-        p.history.forEach((h) => {
-          const match = h.tour.toString().match(/TOUR\s*(\d+)/i);
-          if (match) {
-            const tNum = parseInt(match[1]);
-            if (tNum >= 6) {
-              scoreToCount += h.score;
-            }
-          }
-        });
-      } else {
-        // Default: All scores
-        scoreToCount = p.totalScore;
-      }
+      const scoreToCount = isFinal
+        ? computeFinalPhaseScore(p.history, filterKey, tournament.phaseConfig)
+        : p.totalScore;
 
       teams[tName].score += scoreToCount;
       teams[tName].players += 1;
@@ -2527,30 +3936,22 @@ const TournamentRanking = ({ tournament }) => {
     return Object.values(teams).sort((a, b) => b.score - a.score);
   };
 
-  const getIndividualRanking = (filterPoule = null) => {
+  const getIndividualRanking = (filterKey = null) => {
     let players = ranking;
-    if (filterPoule) {
-      const idsInPoule = tournament.poules?.[filterPoule] || [];
+    const isFinal = filterKey && isFinalPhaseKey(filterKey);
+
+    if (filterKey) {
+      const idsInGroup = tournament.poules?.[filterKey] || [];
       players = players.filter((p) =>
-        idsInPoule.includes(p.playerId.toString())
+        idsInGroup.includes(p.playerId.toString())
       );
     }
 
     return players
       .map((p) => {
-        let scoreToCount = p.totalScore;
-        if (filterPoule === "F" || filterPoule === "F2") {
-          scoreToCount = 0;
-          p.history.forEach((h) => {
-            const match = h.tour.toString().match(/TOUR\s*(\d+)/i);
-            if (match) {
-              const tNum = parseInt(match[1]);
-              if (tNum >= 6) {
-                scoreToCount += h.score;
-              }
-            }
-          });
-        }
+        const scoreToCount = isFinal
+          ? computeFinalPhaseScore(p.history, filterKey, tournament.phaseConfig)
+          : p.totalScore;
         return { ...p, displayScore: scoreToCount };
       })
       .sort((a, b) => {
@@ -2639,8 +4040,16 @@ const TournamentRanking = ({ tournament }) => {
         </div>
         {expandedPlayer === p.playerId && (
           <div className="bg-slate-50 p-4 text-sm animate-in slide-in-from-top-1 print:hidden border-b border-slate-200">
-            <div className="font-bold text-slate-500 mb-2 uppercase tracking-wide">
-              Détail des scores (Tour par Tour)
+            <div className="flex justify-between items-center mb-2">
+              <div className="font-bold text-slate-500 uppercase tracking-wide">
+                Détail des scores (Tour par Tour)
+              </div>
+              <button
+                onClick={() => setAudit(p)}
+                className="text-xs font-bold text-indigo-600 underline flex items-center gap-1"
+              >
+                <Eye size={14} /> Audit complet
+              </button>
             </div>
             <div className="flex flex-wrap gap-2">
               {p.history.map((h, idx) => (
@@ -2672,6 +4081,113 @@ const TournamentRanking = ({ tournament }) => {
     );
   };
 
+  // Rendu d'un tableau matriciel pour une poule ou une phase finale
+  const renderMatrixBlock = (groupKey, title, headerClass, isFinal) => {
+    const groupEntries = tournament.poules?.[groupKey] || [];
+    if (groupEntries.length === 0) return null;
+
+    const groupPlayers = tournament.isTeamMode
+      ? ranking.filter((p) => groupEntries.includes(p.team))
+      : ranking.filter((p) => groupEntries.includes(p.playerId.toString()));
+
+    if (groupPlayers.length === 0) return null;
+
+    const sortedPlayers = [...groupPlayers].sort(
+      (a, b) => a.tourneyNumber - b.tourneyNumber
+    );
+
+    let maxTourG = 5;
+    sortedPlayers.forEach((p) => {
+      p.history.forEach((h) => {
+        const match = h.tour?.toString().match(/TOUR\s*(\d+)/i);
+        if (match) {
+          const t = parseInt(match[1], 10);
+          if (t > maxTourG) maxTourG = t;
+        }
+      });
+    });
+    const tourColumns = Array.from({ length: maxTourG }, (_, i) => i + 1);
+
+    return (
+      <div
+        key={groupKey}
+        className="mb-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid"
+      >
+        <div
+          className={`p-2 text-center font-black uppercase tracking-widest ${headerClass}`}
+        >
+          {title}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-center">
+            <thead>
+              <tr className="bg-slate-100 border-b">
+                <th className="p-2 text-left w-40">JOUEUR</th>
+                {tourColumns.map((t) => (
+                  <th key={t} className="p-2 w-10">
+                    T{t}
+                  </th>
+                ))}
+                <th className="p-2 w-16 bg-slate-200">TOTAL</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {sortedPlayers.map((player) => {
+                const tours = {};
+                player.history.forEach((h) => {
+                  const match = h.tour?.toString().match(/TOUR\s*(\d+)/i);
+                  if (match) {
+                    const tNum = parseInt(match[1], 10);
+                    tours[tNum] = (tours[tNum] || 0) + h.score;
+                  }
+                });
+
+                const displayTotal = isFinal
+                  ? computeFinalPhaseScore(
+                      player.history,
+                      groupKey,
+                      tournament.phaseConfig
+                    )
+                  : player.totalScore;
+
+                return (
+                  <tr key={player.playerId} className="hover:bg-slate-50">
+                    <td className="p-2 text-left font-bold truncate border-r">
+                      <span className="mr-2 text-slate-400">
+                        #{player.tourneyNumber}
+                      </span>
+                      {player.name}
+                      {tournament.isTeamMode && player.team && (
+                        <div className="text-[9px] text-slate-400">
+                          {player.team}
+                        </div>
+                      )}
+                    </td>
+                    {tourColumns.map((t) => (
+                      <td
+                        key={t}
+                        className="p-2 border-r font-medium text-slate-600"
+                      >
+                        {tours[t] !== undefined
+                          ? tours[t] > 0
+                            ? `+${tours[t]}`
+                            : tours[t]
+                          : "-"}
+                      </td>
+                    ))}
+                    <td className="p-2 font-black bg-slate-50 text-indigo-900 text-sm">
+                      {displayTotal}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
   const dl = () => {
     let csv = "\uFEFFADH;NOM;EQUIPE;SCORE;5;4;2;1;-1;DONNES;PRIS;1-2;DELTA\n";
     ranking.forEach((p) => {
@@ -2689,7 +4205,6 @@ const TournamentRanking = ({ tournament }) => {
     a.click();
   };
 
-  // Calculate total cochons (-1) given in the tournament
   const totalCochonsGiven = useMemo(() => {
     let count = 0;
     tournament.games.forEach((g) => {
@@ -2727,10 +4242,19 @@ const TournamentRanking = ({ tournament }) => {
               </button>
             )}
             <button
-              onClick={() => setMode("MATRIX")}
+              onClick={() =>
+                setMode(
+                  mode === "MATRIX"
+                    ? tournament.isTeamMode
+                      ? "TEAM"
+                      : "INDIVIDUAL"
+                    : "MATRIX"
+                )
+              }
               className="bg-[#0a1930] text-white px-2 py-1 rounded text-xs font-black flex items-center gap-1 border border-[#d4af37]"
             >
-              <Table size={12} /> VUE TABLEAU
+              <Table size={12} />{" "}
+              {mode === "MATRIX" ? "CLASSEMENT" : "VUE TABLEAU"}
             </button>
             <button
               onClick={print}
@@ -2768,414 +4292,174 @@ const TournamentRanking = ({ tournament }) => {
 
         {mode === "MATRIX" ? (
           <div className="p-4 bg-slate-50 min-h-screen">
-            {tournament.isTeamMode ? (
-              // TEAM MODE MATRIX (POULES)
-              ["A", "B", "C", "D", "F", "F2"].map((poule) => {
-                // Filter players in this poule
-                const pouleTeams = tournament.poules?.[poule] || [];
-                if (pouleTeams.length === 0) return null;
+            {/* POULES DE QUALIFICATION EN MODE TABLEAU (A..L) */}
+            {activeQualifPoules.map((pDef) =>
+              renderMatrixBlock(
+                pDef.key,
+                `POULE ${pDef.label}`,
+                "bg-purple-100 text-purple-900",
+                false
+              )
+            )}
 
-                // Get all players that belong to these teams
-                const poulePlayers = ranking.filter((p) =>
-                  pouleTeams.includes(p.team)
-                );
-                if (poulePlayers.length === 0) return null;
+            {/* PHASES FINALES EN MODE TABLEAU (8e, 1/4, 1/2, F1, F2) */}
+            {FINAL_PHASE_DEFS.map((phase) =>
+              renderMatrixBlock(
+                phase.key,
+                `${phase.label.toUpperCase()} (${getPhaseTourRangeLabel(
+                  phase.key,
+                  tournament.phaseConfig
+                )})`,
+                phase.matrixHeaderClass,
+                true
+              )
+            )}
 
-                // Sort by registration order (tourneyNumber)
-                poulePlayers.sort((a, b) => a.tourneyNumber - b.tourneyNumber);
-
-                // Determine max tour number dynamically for this poule
-                let maxTourP = 5;
-                poulePlayers.forEach((p) => {
-                  p.history.forEach((h) => {
-                    const match = h.tour.toString().match(/TOUR\s*(\d+)/i);
-                    if (match) {
-                      const t = parseInt(match[1]);
-                      if (t > maxTourP) maxTourP = t;
-                    }
-                  });
-                });
-                const tourColumns = Array.from(
-                  { length: maxTourP },
-                  (_, i) => i + 1
-                );
-
-                return (
-                  <div
-                    key={poule}
-                    className="mb-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid"
-                  >
-                    <div
-                      className={`p-2 text-center font-black uppercase tracking-widest ${
-                        poule === "F" || poule === "F2"
-                          ? "bg-[#d4af37] text-[#0a1930]"
-                          : "bg-purple-100 text-purple-900"
-                      }`}
-                    >
-                      {poule === "F"
-                        ? "FINALE F1 (RESET T6+)"
-                        : poule === "F2"
-                        ? "FINALE F2 (RESET T6+)"
-                        : `POULE ${poule}`}
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-center">
-                        <thead>
-                          <tr className="bg-slate-100 border-b">
-                            <th className="p-2 text-left w-40">JOUEUR</th>
-                            {tourColumns.map((t) => (
-                              <th key={t} className="p-2 w-10">
-                                T{t}
-                              </th>
-                            ))}
-                            <th className="p-2 w-16 bg-slate-200">TOTAL</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {poulePlayers.map((player) => {
-                            // Calculate scores per tour
-                            const tours = {};
-                            player.history.forEach((h) => {
-                              const match = h.tour
-                                .toString()
-                                .match(/TOUR\s*(\d+)/i);
-                              if (match) {
-                                const tNum = parseInt(match[1]);
-                                tours[tNum] = (tours[tNum] || 0) + h.score;
-                              }
-                            });
-
-                            // CALCUL TOTAL (SPECIAL FINALE)
-                            let displayTotal = player.totalScore;
-                            if (poule === "F" || poule === "F2") {
-                              displayTotal = 0;
-                              player.history.forEach((h) => {
-                                const match = h.tour
-                                  .toString()
-                                  .match(/TOUR\s*(\d+)/i);
-                                if (match) {
-                                  const tNum = parseInt(match[1]);
-                                  if (tNum >= 6)
-                                    displayTotal += h.score;
-                                }
-                              });
-                            }
-
-                            return (
-                              <tr
-                                key={player.playerId}
-                                className="hover:bg-slate-50"
-                              >
-                                <td className="p-2 text-left font-bold truncate border-r">
-                                  <span className="mr-2 text-slate-400">
-                                    #{player.tourneyNumber}
-                                  </span>
-                                  {player.name}
-                                  <div className="text-[9px] text-slate-400">
-                                    {player.team}
-                                  </div>
-                                </td>
-                                {tourColumns.map((t) => (
-                                  <td
-                                    key={t}
-                                    className="p-2 border-r font-medium text-slate-600"
-                                  >
-                                    {tours[t] !== undefined
-                                      ? tours[t] > 0
-                                        ? `+${tours[t]}`
-                                        : tours[t]
-                                      : "-"}
-                                  </td>
-                                ))}
-                                <td className="p-2 font-black bg-slate-50 text-indigo-900 text-sm">
-                                  {displayTotal}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              // INDIVIDUAL MODE MATRIX (GLOBAL & POULES)
-              <>
-                {["A", "B", "C", "D", "F", "F2"].map((poule) => {
-                  const idsInPoule = tournament.poules?.[poule] || [];
-                  if (idsInPoule.length === 0) return null;
-
-                  const poulePlayers = ranking.filter((p) =>
-                    idsInPoule.includes(p.playerId.toString())
-                  );
-                  if (poulePlayers.length === 0) return null;
-
-                  poulePlayers.sort(
-                    (a, b) => a.tourneyNumber - b.tourneyNumber
-                  );
-
-                  let pMax = 5;
-                  poulePlayers.forEach((p) => {
-                    p.history.forEach((h) => {
-                      const match = h.tour.toString().match(/TOUR\s*(\d+)/i);
-                      if (match) {
-                        const t = parseInt(match[1]);
-                        if (t > pMax) pMax = t;
-                      }
-                    });
-                  });
-                  const tourColumns = Array.from(
-                    { length: pMax },
-                    (_, i) => i + 1
-                  );
-
-                  return (
-                    <div
-                      key={poule}
-                      className="mb-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid"
-                    >
-                      <div
-                        className={`p-2 text-center font-black uppercase tracking-widest ${
-                          poule === "F" || poule === "F2"
-                            ? "bg-[#d4af37] text-[#0a1930]"
-                            : "bg-purple-100 text-purple-900"
-                        }`}
-                      >
-                        {poule === "F"
-                          ? "FINALE F1 (RESET T6+)"
-                          : poule === "F2"
-                          ? "FINALE F2 (RESET T6+)"
-                          : `POULE ${poule}`}
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-center">
-                          <thead>
-                            <tr className="bg-slate-100 border-b">
-                              <th className="p-2 text-left w-40">JOUEUR</th>
-                              {tourColumns.map((t) => (
-                                <th key={t} className="p-2 w-10">
-                                  T{t}
-                                </th>
-                              ))}
-                              <th className="p-2 w-16 bg-slate-200">TOTAL</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y">
-                            {poulePlayers.map((player) => {
-                              const tours = {};
-                              player.history.forEach((h) => {
-                                const match = h.tour
-                                  .toString()
-                                  .match(/TOUR\s*(\d+)/i);
-                                if (match) {
-                                  const tNum = parseInt(match[1]);
-                                  tours[tNum] = (tours[tNum] || 0) + h.score;
-                                }
-                              });
-
-                              let displayTotal = player.totalScore;
-                              if (poule === "F" || poule === "F2") {
-                                displayTotal = 0;
-                                player.history.forEach((h) => {
-                                  const match = h.tour
-                                    .toString()
-                                    .match(/TOUR\s*(\d+)/i);
-                                  if (match) {
-                                    const tNum = parseInt(match[1]);
-                                    if (tNum >= 6)
-                                      displayTotal += h.score;
-                                  }
-                                });
-                              }
-
-                              return (
-                                <tr
-                                  key={player.playerId}
-                                  className="hover:bg-slate-50"
-                                >
-                                  <td className="p-2 text-left font-bold truncate border-r">
-                                    <span className="mr-2 text-slate-400">
-                                      #{player.tourneyNumber}
-                                    </span>
-                                    {player.name}
-                                  </td>
-                                  {tourColumns.map((t) => (
-                                    <td
-                                      key={t}
-                                      className="p-2 border-r font-medium text-slate-600"
-                                    >
-                                      {tours[t] !== undefined
-                                        ? tours[t] > 0
-                                          ? `+${tours[t]}`
-                                          : tours[t]
-                                        : "-"}
-                                    </td>
-                                  ))}
-                                  <td className="p-2 font-black bg-slate-50 text-indigo-900 text-sm">
-                                    {displayTotal}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <div className="mb-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid">
-                  <div className="p-2 text-center font-black uppercase tracking-widest bg-slate-200 text-slate-800">
-                    SUIVI DES RÉSULTATS (GÉNÉRAL)
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-center">
-                      <thead>
-                        <tr className="bg-slate-100 border-b">
-                          <th className="p-2 text-left w-40">JOUEUR</th>
-                          <th className="p-2 w-12 border-r">POULE</th>
-                          {Array.from(
-                            { length: maxGames },
-                            (_, i) => i + 1
-                          ).map((t) => (
+            {/* SUIVI GÉNÉRAL (EN MODE INDIVIDUEL) */}
+            {!tournament.isTeamMode && (
+              <div className="mb-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid">
+                <div className="p-2 text-center font-black uppercase tracking-widest bg-slate-200 text-slate-800">
+                  SUIVI DES RÉSULTATS (GÉNÉRAL)
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-center">
+                    <thead>
+                      <tr className="bg-slate-100 border-b">
+                        <th className="p-2 text-left w-40">JOUEUR</th>
+                        <th className="p-2 w-12 border-r">POULE</th>
+                        {Array.from({ length: maxGames }, (_, i) => i + 1).map(
+                          (t) => (
                             <th key={t} className="p-2 w-10">
                               T{t}
                             </th>
-                          ))}
-                          <th className="p-2 w-16 bg-slate-200">TOTAL</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {ranking
-                          .sort((a, b) => a.tourneyNumber - b.tourneyNumber)
-                          .map((player) => {
-                            const tours = {};
-                            player.history.forEach((h) => {
-                              const match = h.tour
-                                .toString()
-                                .match(/TOUR\s*(\d+)/i);
-                              if (match) {
-                                const tNum = parseInt(match[1]);
-                                tours[tNum] = (tours[tNum] || 0) + h.score;
-                              }
-                            });
-                            
-                            let playerPoule = "-";
-                            for (const [pouleName, entities] of Object.entries(tournament.poules || {})) {
-                              if (entities.includes(player.playerId.toString())) {
-                                playerPoule = pouleName;
-                                // F écrase la lettre de poule de base si on le trouve (puisque F est après)
-                              }
+                          )
+                        )}
+                        <th className="p-2 w-16 bg-slate-200">TOTAL</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {[...ranking]
+                        .sort((a, b) => a.tourneyNumber - b.tourneyNumber)
+                        .map((player) => {
+                          const tours = {};
+                          player.history.forEach((h) => {
+                            const match = h.tour
+                              ?.toString()
+                              .match(/TOUR\s*(\d+)/i);
+                            if (match) {
+                              const tNum = parseInt(match[1], 10);
+                              tours[tNum] = (tours[tNum] || 0) + h.score;
                             }
+                          });
 
-                            return (
-                              <tr
-                                key={player.playerId}
-                                className="hover:bg-slate-50"
-                              >
-                                <td className="p-2 text-left font-bold truncate border-r">
-                                  <span className="mr-2 text-slate-400">
-                                    #{player.tourneyNumber}
-                                  </span>
-                                  {player.name}
+                          let playerPoule = "-";
+                          for (const def of ALL_POULE_DEFS) {
+                            if (
+                              tournament.poules?.[def.key]?.includes(
+                                player.playerId.toString()
+                              )
+                            ) {
+                              playerPoule = def.label;
+                              break;
+                            }
+                          }
+                          for (const fKey of FINAL_PHASE_DISPLAY_ORDER) {
+                            if (
+                              tournament.poules?.[fKey]?.includes(
+                                player.playerId.toString()
+                              )
+                            ) {
+                              playerPoule = getFinalPhaseDef(fKey)?.short || fKey;
+                              break;
+                            }
+                          }
+
+                          return (
+                            <tr
+                              key={player.playerId}
+                              className="hover:bg-slate-50"
+                            >
+                              <td className="p-2 text-left font-bold truncate border-r">
+                                <span className="mr-2 text-slate-400">
+                                  #{player.tourneyNumber}
+                                </span>
+                                {player.name}
+                              </td>
+                              <td className="p-2 border-r font-black text-slate-500 bg-slate-50/50">
+                                {playerPoule}
+                              </td>
+                              {Array.from(
+                                { length: maxGames },
+                                (_, i) => i + 1
+                              ).map((t) => (
+                                <td
+                                  key={t}
+                                  className="p-2 border-r font-medium text-slate-600"
+                                >
+                                  {tours[t] !== undefined
+                                    ? tours[t] > 0
+                                      ? `+${tours[t]}`
+                                      : tours[t]
+                                    : "-"}
                                 </td>
-                                <td className="p-2 border-r font-black text-slate-500 bg-slate-50/50">
-                                  {playerPoule}
-                                </td>
-                                {Array.from(
-                                  { length: maxGames },
-                                  (_, i) => i + 1
-                                ).map((t) => (
-                                  <td
-                                    key={t}
-                                    className="p-2 border-r font-medium text-slate-600"
-                                  >
-                                    {tours[t] !== undefined
-                                      ? tours[t] > 0
-                                        ? `+${tours[t]}`
-                                        : tours[t]
-                                      : "-"}
-                                  </td>
-                                ))}
-                                <td className="p-2 font-black bg-slate-50 text-indigo-900 text-sm">
-                                  {player.totalScore}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                      </tbody>
-                    </table>
-                  </div>
+                              ))}
+                              <td className="p-2 font-black bg-slate-50 text-indigo-900 text-sm">
+                                {player.totalScore}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
                 </div>
-              </>
+              </div>
             )}
           </div>
         ) : mode === "TEAM" && tournament.isTeamMode ? (
           <div className="divide-y bg-slate-50 print:bg-white">
-            {/* FINALE F1 */}
-            {getTeamRanking("F").length > 0 && (
-              <div className="mb-4 bg-[#0a1930] text-[#d4af37] border-b-4 border-[#d4af37] print:bg-white print:text-black print:border-black">
-                <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
-                  <Crown /> FINALE F1
-                </div>
-                {getTeamRanking("F").map((t, i) => (
-                  <div
-                    key={t.name}
-                    className="p-4 flex items-center justify-between bg-white/10 backdrop-blur-sm print:bg-white print:border-b"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-[#0a1930] bg-[#d4af37] text-xl shadow-lg border-2 border-white print:border-black print:text-black print:bg-white`}
-                      >
-                        {i + 1}
-                      </div>
-                      <div>
-                        <div className="font-bold text-xl text-white print:text-black">
-                          {t.name}
+            {/* PHASES FINALES ÉQUIPES (F1, F2, DEMI, QUART, 8E) */}
+            {activeFinalPhases.map((phase) => {
+              const phaseRank = getTeamRanking(phase.key);
+              if (phaseRank.length === 0) return null;
+              return (
+                <div
+                  key={phase.key}
+                  className={`mb-4 ${phase.headerClass} print:bg-white print:text-black print:border-black break-inside-avoid`}
+                >
+                  <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
+                    {phase.key === "F" ? <Crown /> : <Trophy />} {phase.label}
+                    <span className="text-[10px] font-bold opacity-80 bg-black/20 px-2 py-0.5 rounded-full">
+                      {getPhaseTourRangeLabel(
+                        phase.key,
+                        tournament.phaseConfig
+                      )}
+                    </span>
+                  </div>
+                  {phaseRank.map((t, i) => (
+                    <div
+                      key={t.name}
+                      className="p-4 flex items-center justify-between bg-white/10 backdrop-blur-sm border-t border-white/10 print:bg-white print:border-b"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center font-black text-[#0a1930] bg-[#d4af37] text-xl shadow-lg border-2 border-white print:border-black print:text-black print:bg-white">
+                          {i + 1}
+                        </div>
+                        <div>
+                          <div className="font-bold text-xl text-white print:text-black">
+                            {t.name}
+                          </div>
                         </div>
                       </div>
+                      <div className="text-3xl font-black text-[#d4af37] print:text-black">
+                        {t.score}
+                      </div>
                     </div>
-                    <div className="text-3xl font-black text-[#d4af37] print:text-black">
-                      {t.score}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* FINALE F2 */}
-            {getTeamRanking("F2").length > 0 && (
-              <div className="mb-4 bg-[#0a1930] text-[#d4af37] border-b-4 border-[#d4af37] print:bg-white print:text-black print:border-black">
-                <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
-                  <Trophy /> FINALE F2
+                  ))}
                 </div>
-                {getTeamRanking("F2").map((t, i) => (
-                  <div
-                    key={t.name}
-                    className="p-4 flex items-center justify-between bg-white/10 backdrop-blur-sm print:bg-white print:border-b"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-[#0a1930] bg-[#d4af37] text-xl shadow-lg border-2 border-white print:border-black print:text-black print:bg-white`}
-                      >
-                        {i + 1}
-                      </div>
-                      <div>
-                        <div className="font-bold text-xl text-white print:text-black">
-                          {t.name}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-3xl font-black text-[#d4af37] print:text-black">
-                      {t.score}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+              );
+            })}
 
-            {/* GLOBAL */}
+            {/* GLOBAL ÉQUIPES */}
             <div className="bg-indigo-900 text-white p-2 text-xs font-black uppercase text-center tracking-widest print:bg-black print:text-white">
               Classement Général
             </div>
@@ -3208,17 +4492,17 @@ const TournamentRanking = ({ tournament }) => {
               </div>
             ))}
 
-            {/* PAR POULE */}
-            {["A", "B", "C", "D"].map((p) => {
-              const pouleRank = getTeamRanking(p);
+            {/* PAR POULE ÉQUIPES (A..L) */}
+            {activeQualifPoules.map((pDef) => {
+              const pouleRank = getTeamRanking(pDef.key);
               if (pouleRank.length === 0) return null;
               return (
                 <div
-                  key={p}
+                  key={pDef.key}
                   className="mt-4 border-t-4 border-purple-600 break-inside-avoid"
                 >
                   <div className="bg-purple-100 text-purple-900 p-2 text-xs font-black uppercase text-center tracking-widest print:bg-gray-200 print:text-black">
-                    POULE {p}
+                    POULE {pDef.label}
                   </div>
                   {pouleRank.map((t, i) => (
                     <div
@@ -3242,35 +4526,34 @@ const TournamentRanking = ({ tournament }) => {
           </div>
         ) : (
           <div className="divide-y bg-slate-50 print:bg-white">
-            {/* FINALE F1 */}
-            {getIndividualRanking("F").length > 0 && (
-              <div className="mb-4 bg-[#0a1930] text-[#d4af37] border-b-4 border-[#d4af37] print:bg-white print:text-black print:border-black">
-                <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
-                  <Crown /> FINALE F1
+            {/* PHASES FINALES INDIVIDUEL (F1, F2, DEMI, QUART, 8E) */}
+            {activeFinalPhases.map((phase) => {
+              const phaseRank = getIndividualRanking(phase.key);
+              if (phaseRank.length === 0) return null;
+              return (
+                <div
+                  key={phase.key}
+                  className={`mb-4 ${phase.headerClass} print:bg-white print:text-black print:border-black break-inside-avoid`}
+                >
+                  <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
+                    {phase.key === "F" ? <Crown /> : <Trophy />} {phase.label}
+                    <span className="text-[10px] font-bold opacity-80 bg-black/20 px-2 py-0.5 rounded-full">
+                      {getPhaseTourRangeLabel(
+                        phase.key,
+                        tournament.phaseConfig
+                      )}
+                    </span>
+                  </div>
+                  <div className="bg-white text-slate-900">
+                    {phaseRank.map((p, i, arr) =>
+                      renderPlayerRow(p, i, arr.length)
+                    )}
+                  </div>
                 </div>
-                <div className="bg-white">
-                  {getIndividualRanking("F").map((p, i, arr) =>
-                    renderPlayerRow(p, i, arr.length)
-                  )}
-                </div>
-              </div>
-            )}
+              );
+            })}
 
-            {/* FINALE F2 */}
-            {getIndividualRanking("F2").length > 0 && (
-              <div className="mb-4 bg-[#0a1930] text-[#d4af37] border-b-4 border-[#d4af37] print:bg-white print:text-black print:border-black">
-                <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
-                  <Trophy /> FINALE F2
-                </div>
-                <div className="bg-white">
-                  {getIndividualRanking("F2").map((p, i, arr) =>
-                    renderPlayerRow(p, i, arr.length)
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* GLOBAL */}
+            {/* GLOBAL INDIVIDUEL */}
             <div className="bg-indigo-900 text-white p-2 text-xs font-black uppercase text-center tracking-widest print:bg-black print:text-white">
               Classement Général
             </div>
@@ -3289,17 +4572,17 @@ const TournamentRanking = ({ tournament }) => {
               )}
             </div>
 
-            {/* PAR POULE */}
-            {["A", "B", "C", "D"].map((poule) => {
-              const pouleRank = getIndividualRanking(poule);
+            {/* PAR POULE INDIVIDUEL (A..L) */}
+            {activeQualifPoules.map((pDef) => {
+              const pouleRank = getIndividualRanking(pDef.key);
               if (pouleRank.length === 0) return null;
               return (
                 <div
-                  key={poule}
+                  key={pDef.key}
                   className="mt-4 border-t-4 border-purple-600 break-inside-avoid"
                 >
                   <div className="bg-purple-100 text-purple-900 p-2 text-xs font-black uppercase text-center tracking-widest print:bg-gray-200 print:text-black">
-                    POULE {poule}
+                    POULE {pDef.label}
                   </div>
                   <div className="divide-y bg-white">
                     {pouleRank.map((p, i, arr) =>
@@ -3316,14 +4599,29 @@ const TournamentRanking = ({ tournament }) => {
   );
 };
 
-const TournamentHistory = ({ tournament, onUpdate, onEdit }) => {
+const TournamentHistory = ({
+  tournament,
+  onUpdate,
+  onEdit,
+  askConfirm,
+  notify,
+}) => {
   const del = (id) => {
-    if (confirm("Supprimer ?"))
-      onUpdate({
-        ...tournament,
-        games: tournament.games.filter((g) => g.id !== id),
-      });
+    askConfirm({
+      title: "Supprimer la partie",
+      message: "Voulez-vous vraiment supprimer cette partie du journal ?",
+      confirmLabel: "Supprimer",
+      danger: true,
+      onConfirm: () => {
+        onUpdate({
+          ...tournament,
+          games: tournament.games.filter((g) => g.id !== id),
+        });
+        notify("Partie supprimée.", "warning");
+      },
+    });
   };
+
   const dl = () => {
     let csv = "\uFEFFID;DATE;HEURE;TABLE;J1;S1;J2;S2;J3;S3\n";
     tournament.games.forEach((g) => {
@@ -3341,6 +4639,7 @@ const TournamentHistory = ({ tournament, onUpdate, onEdit }) => {
     a.download = `Journal_${tournament.name}.csv`;
     a.click();
   };
+
   return (
     <div className="space-y-2">
       <div className="flex justify-end">
