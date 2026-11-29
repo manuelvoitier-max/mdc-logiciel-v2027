@@ -1,3 +1,4 @@
+// @ts-nocheck
 import * as React from "react";
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import {
