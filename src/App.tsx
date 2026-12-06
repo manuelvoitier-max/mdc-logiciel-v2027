@@ -146,9 +146,17 @@ const QUART_POULE_DEFS = [
 ];
 const QUART_POULE_KEYS = QUART_POULE_DEFS.map((p) => p.key);
 
+// Sous-poules dédiées aux Demi-Finales (2 poules de 4 : Demi-Finale 1 & Demi-Finale 2)
+const DEMI_POULE_DEFS = [
+  { key: "DEMI_1", label: "1", short: "1/2 (1)", title: "Demi-Finale 1" },
+  { key: "DEMI_2", label: "2", short: "1/2 (2)", title: "Demi-Finale 2" },
+];
+const DEMI_POULE_KEYS = DEMI_POULE_DEFS.map((p) => p.key);
+
 const getPouleDef = (key) => ALL_POULE_DEFS.find((p) => p.key === key);
 const getFinalPhaseDef = (key) => FINAL_PHASE_DEFS.find((p) => p.key === key);
 const getQuartPouleDef = (key) => QUART_POULE_DEFS.find((p) => p.key === key);
+const getDemiPouleDef = (key) => DEMI_POULE_DEFS.find((p) => p.key === key);
 
 // Calcul du nombre de poules actives pour un tournoi donné (minimum 4)
 const getActivePouleCount = (tournament) => {
@@ -163,7 +171,11 @@ const getActivePouleCount = (tournament) => {
 
 // Calcul du score d'un joueur pour une phase finale selon la configuration des tours (minTour / maxTour)
 const computeFinalPhaseScore = (playerHistory, phaseKey, phaseConfig) => {
-  const effectiveKey = QUART_POULE_KEYS.includes(phaseKey) ? "QUART" : phaseKey;
+  const effectiveKey = QUART_POULE_KEYS.includes(phaseKey)
+    ? "QUART"
+    : DEMI_POULE_KEYS.includes(phaseKey)
+    ? "DEMI"
+    : phaseKey;
   const def = getFinalPhaseDef(effectiveKey);
   const cfg = phaseConfig?.[effectiveKey] || {};
   const minTour =
@@ -190,7 +202,11 @@ const computeFinalPhaseScore = (playerHistory, phaseKey, phaseConfig) => {
 
 // Libellé de la plage de tours affichée pour une phase finale
 const getPhaseTourRangeLabel = (phaseKey, phaseConfig) => {
-  const effectiveKey = QUART_POULE_KEYS.includes(phaseKey) ? "QUART" : phaseKey;
+  const effectiveKey = QUART_POULE_KEYS.includes(phaseKey)
+    ? "QUART"
+    : DEMI_POULE_KEYS.includes(phaseKey)
+    ? "DEMI"
+    : phaseKey;
   const def = getFinalPhaseDef(effectiveKey);
   const cfg = phaseConfig?.[effectiveKey] || {};
   const minTour =
@@ -395,6 +411,8 @@ const buildCoupeMartiniqueSimulation = () => {
     QUART_C: [],
     QUART_D: [],
     DEMI: [],
+    DEMI_1: [],
+    DEMI_2: [],
     F: [],
     F2: [],
   };
@@ -497,9 +515,18 @@ const buildCoupeMartiniqueSimulation = () => {
     .slice(0, 8);
   poules.DEMI = qualifiedDemis;
 
-  // PHASE 3 : Demi-Finales — 8 équipes en 2 groupes de 4 (5 tours : Tours 11 à 15)
+  // Répartition des 8 qualifiés en 2 poules de 4 (Demi-Finale 1 & Demi-Finale 2) en serpentin
+  qualifiedDemis.forEach((tName, idx) => {
+    const pot = Math.floor(idx / 2);
+    const pos = idx % 2;
+    const dIdx = pot % 2 === 0 ? pos : 1 - pos;
+    poules[DEMI_POULE_KEYS[dIdx]].push(tName);
+  });
+
+  // PHASE 3 : Demi-Finales — 8 équipes en 2 poules de 4 (5 tours : Tours 11 à 15)
+  const demiGroups = DEMI_POULE_KEYS.map((k) => poules[k]);
   const scoresDemis = simulatePhase(
-    chunk4(qualifiedDemis),
+    demiGroups,
     11,
     15,
     "06/12/2026",
@@ -604,6 +631,12 @@ const computeTourGuardStats = (tournament, tourNumRaw, scopeOverride = "AUTO") =
       const merged = new Set(entries);
       QUART_POULE_KEYS.forEach((qk) => {
         (tournament.poules?.[qk] || []).forEach((id) => merged.add(id));
+      });
+      entries = Array.from(merged);
+    } else if (phase.key === "DEMI") {
+      const merged = new Set(entries);
+      DEMI_POULE_KEYS.forEach((dk) => {
+        (tournament.poules?.[dk] || []).forEach((id) => merged.add(id));
       });
       entries = Array.from(merged);
     }
@@ -1355,7 +1388,7 @@ export default function App() {
     setCurrentTournamentId(simT.id);
     setView("TOURNAMENT_RANKING");
     notify(
-      "Simulation générée : 8e (T1-T5) → 1/4 en 4 poules A-D (T6-T10) → 1/2 (T11-T15) → Finale (T16-T20) !"
+      "Simulation générée : 8e (T1-T5) → 1/4 A-D (T6-T10) → 1/2 1&2 (T11-T15) → Finale (T16-T20) !"
     );
   };
 
@@ -2246,6 +2279,12 @@ const TournamentInterface = ({
             newPoules[qk] = newPoules[qk].filter((id) => id !== entityId);
           }
         });
+      } else if (phaseKey === "DEMI") {
+        DEMI_POULE_KEYS.forEach((dk) => {
+          if (newPoules[dk]) {
+            newPoules[dk] = newPoules[dk].filter((id) => id !== entityId);
+          }
+        });
       }
     } else {
       newPoules[phaseKey] = [...current, entityId];
@@ -2269,6 +2308,26 @@ const TournamentInterface = ({
       }
     } else {
       newPoules.QUART = currentQuart.filter((id) => id !== entityId);
+    }
+    onUpdate({ ...tournament, poules: newPoules });
+  };
+
+  const updateDemiPoule = (entityId, demiPouleKey) => {
+    const newPoules = { ...(tournament.poules || {}) };
+    DEMI_POULE_KEYS.forEach((dk) => {
+      if (newPoules[dk]) {
+        newPoules[dk] = newPoules[dk].filter((id) => id !== entityId);
+      }
+    });
+    const currentDemi = newPoules.DEMI || [];
+    if (demiPouleKey) {
+      if (!newPoules[demiPouleKey]) newPoules[demiPouleKey] = [];
+      newPoules[demiPouleKey] = [...newPoules[demiPouleKey], entityId];
+      if (!currentDemi.includes(entityId)) {
+        newPoules.DEMI = [...currentDemi, entityId];
+      }
+    } else {
+      newPoules.DEMI = currentDemi.filter((id) => id !== entityId);
     }
     onUpdate({ ...tournament, poules: newPoules });
   };
@@ -2320,6 +2379,7 @@ const TournamentInterface = ({
           onUpdateQualifPoule={updateQualificationPoule}
           onToggleFinalPhase={toggleFinalPhase}
           onUpdateQuartPoule={updateQuartPoule}
+          onUpdateDemiPoule={updateDemiPoule}
           onChangePouleCount={changePouleCount}
           onUpdatePhaseConfig={updatePhaseConfig}
         />
@@ -2631,13 +2691,14 @@ const RegistrationDesk = ({
 };
 
 // ==============================================
-// GESTION DES POULES (>4) & PHASES FINALES (8e, 1/4 A-D, 1/2, F1, F2)
+// GESTION DES POULES (>4) & PHASES FINALES (8e, 1/4 A-D, 1/2 1-2, F1, F2)
 // ==============================================
 const PouleManagement = ({
   tournament,
   onUpdateQualifPoule,
   onToggleFinalPhase,
   onUpdateQuartPoule,
+  onUpdateDemiPoule,
   onChangePouleCount,
   onUpdatePhaseConfig,
 }) => {
@@ -2685,6 +2746,13 @@ const PouleManagement = ({
   const getQuartPoule = (id) => {
     for (const qDef of QUART_POULE_DEFS) {
       if (tournament.poules?.[qDef.key]?.includes(id)) return qDef.key;
+    }
+    return "";
+  };
+
+  const getDemiPoule = (id) => {
+    for (const dDef of DEMI_POULE_DEFS) {
+      if (tournament.poules?.[dDef.key]?.includes(id)) return dDef.key;
     }
     return "";
   };
@@ -2859,8 +2927,8 @@ const PouleManagement = ({
                 </h3>
                 <p className="text-xs text-slate-500">
                   Qualifiez les {tournament.isTeamMode ? "équipes" : "joueurs"}{" "}
-                  pour les 8e, Quarts (4 poules A-D), Demis et Finales sans
-                  perdre leur poule d&apos;origine.
+                  pour les 8e, Quarts (4 poules A-D), Demis (1 & 2) et Finales
+                  sans perdre leur poule d&apos;origine.
                 </p>
               </div>
               <button
@@ -3004,8 +3072,38 @@ const PouleManagement = ({
                           })}
                         </div>
 
-                        {/* Demi, Finale F1, Finale F2 */}
-                        {["DEMI", "F", "F2"].map((pKey) => {
+                        {/* Demi-Finales : 2 Poules de 4 (Demi-Finale 1 & Demi-Finale 2) */}
+                        <div className="flex items-center gap-1 bg-amber-50/80 px-1.5 py-0.5 rounded-full border border-amber-300">
+                          <span className="text-[9px] font-black text-amber-800 uppercase pl-1">
+                            1/2:
+                          </span>
+                          {DEMI_POULE_DEFS.map((dDef) => {
+                            const isDActive =
+                              getDemiPoule(entity.id) === dDef.key;
+                            return (
+                              <button
+                                key={dDef.key}
+                                onClick={() =>
+                                  onUpdateDemiPoule(
+                                    entity.id,
+                                    isDActive ? null : dDef.key
+                                  )
+                                }
+                                className={`w-7 h-7 rounded-full font-black text-xs border transition-all ${
+                                  isDActive
+                                    ? "bg-amber-600 text-white border-amber-600 shadow-md scale-105"
+                                    : "bg-white text-slate-400 border-slate-200 hover:border-amber-400"
+                                }`}
+                                title={dDef.title}
+                              >
+                                {dDef.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Finale F1, Finale F2 */}
+                        {["F", "F2"].map((pKey) => {
                           const phase = getFinalPhaseDef(pKey);
                           const active = isInPhase(entity.id, phase.key);
                           return (
@@ -3031,6 +3129,54 @@ const PouleManagement = ({
               )}
             </div>
           </div>
+
+          {/* RÉCAPITULATIF DES 2 POULES DE DEMI-FINALES (DEMI-FINALE 1 & 2) */}
+          {DEMI_POULE_DEFS.some(
+            (dDef) => (tournament.poules?.[dDef.key] || []).length > 0
+          ) && (
+            <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-300">
+              <div className="text-xs font-black uppercase text-amber-900 mb-2 flex justify-between items-center">
+                <span className="flex items-center gap-1.5">
+                  <Trophy size={14} className="text-amber-600" /> Demi-Finales —
+                  2 Poules de 4
+                </span>
+                <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
+                  {getPhaseTourRangeLabel("DEMI", tournament.phaseConfig)}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {DEMI_POULE_DEFS.map((dDef) => {
+                  const entitiesIn = tournament.poules?.[dDef.key] || [];
+                  return (
+                    <div
+                      key={dDef.key}
+                      className="bg-white p-2.5 rounded-lg shadow-sm border border-amber-200"
+                    >
+                      <div className="text-xs font-black uppercase mb-1.5 border-b pb-1 text-amber-800 flex justify-between items-center">
+                        <span>{dDef.title}</span>
+                        <span className="bg-amber-100 text-amber-900 px-1.5 rounded text-[10px]">
+                          {entitiesIn.length}
+                        </span>
+                      </div>
+                      {entitiesIn.length === 0 ? (
+                        <div className="text-[11px] text-slate-400 italic">
+                          Vide
+                        </div>
+                      ) : (
+                        <ul className="text-xs space-y-1 max-h-36 overflow-y-auto">
+                          {entitiesIn.map((eId) => (
+                            <li key={eId} className="font-bold truncate">
+                              - {getEntityDisplayName(eId)}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* RÉCAPITULATIF DES 4 POULES DE QUARTS DE FINALE (A, B, C, D) */}
           {QUART_POULE_DEFS.some(
@@ -3082,7 +3228,9 @@ const PouleManagement = ({
 
           {/* RÉCAPITULATIF DES AUTRES PHASES FINALES ACTIVES */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {FINAL_PHASE_DEFS.filter((p) => p.key !== "QUART").map((phase) => {
+            {FINAL_PHASE_DEFS.filter(
+              (p) => p.key !== "QUART" && p.key !== "DEMI"
+            ).map((phase) => {
               const entitiesIn = tournament.poules?.[phase.key] || [];
               if (entitiesIn.length === 0) return null;
               return (
@@ -4062,6 +4210,14 @@ const TournamentRanking = ({ tournament }) => {
             )
           );
         }
+        if (def.key === "DEMI") {
+          return (
+            (tournament.poules?.DEMI || []).length > 0 ||
+            DEMI_POULE_KEYS.some(
+              (dk) => (tournament.poules?.[dk] || []).length > 0
+            )
+          );
+        }
         return (tournament.poules?.[def.key] || []).length > 0;
       }
     );
@@ -4073,8 +4229,16 @@ const TournamentRanking = ({ tournament }) => {
     );
   }, [tournament.poules]);
 
+  const hasDemiSubPoules = useMemo(() => {
+    return DEMI_POULE_KEYS.some(
+      (dk) => (tournament.poules?.[dk] || []).length > 0
+    );
+  }, [tournament.poules]);
+
   const isFinalPhaseKey = (key) =>
-    FINAL_PHASE_DISPLAY_ORDER.includes(key) || QUART_POULE_KEYS.includes(key);
+    FINAL_PHASE_DISPLAY_ORDER.includes(key) ||
+    QUART_POULE_KEYS.includes(key) ||
+    DEMI_POULE_KEYS.includes(key);
 
   const getTeamRanking = (filterKey = null) => {
     const teams = {};
@@ -4465,7 +4629,7 @@ const TournamentRanking = ({ tournament }) => {
               )
             )}
 
-            {/* PHASES FINALES EN MODE TABLEAU (8e, 1/4 A-D, 1/2, F1, F2) */}
+            {/* PHASES FINALES EN MODE TABLEAU (8e, 1/4 A-D, 1/2 1-2, F1, F2) */}
             {FINAL_PHASE_DEFS.map((phase) => {
               if (phase.key === "QUART" && hasQuartSubPoules) {
                 return QUART_POULE_DEFS.map((qDef) =>
@@ -4473,6 +4637,19 @@ const TournamentRanking = ({ tournament }) => {
                     qDef.key,
                     `${qDef.title.toUpperCase()} (${getPhaseTourRangeLabel(
                       "QUART",
+                      tournament.phaseConfig
+                    )})`,
+                    phase.matrixHeaderClass,
+                    true
+                  )
+                );
+              }
+              if (phase.key === "DEMI" && hasDemiSubPoules) {
+                return DEMI_POULE_DEFS.map((dDef) =>
+                  renderMatrixBlock(
+                    dDef.key,
+                    `${dDef.title.toUpperCase()} (${getPhaseTourRangeLabel(
+                      "DEMI",
                       tournament.phaseConfig
                     )})`,
                     phase.matrixHeaderClass,
@@ -4593,8 +4770,65 @@ const TournamentRanking = ({ tournament }) => {
           </div>
         ) : mode === "TEAM" && tournament.isTeamMode ? (
           <div className="divide-y bg-slate-50 print:bg-white">
-            {/* PHASES FINALES ÉQUIPES (F1, F2, DEMI, QUART A-D, 8E) */}
+            {/* PHASES FINALES ÉQUIPES (F1, F2, DEMI 1-2, QUART A-D, 8E) */}
             {activeFinalPhases.map((phase) => {
+              if (phase.key === "DEMI" && hasDemiSubPoules) {
+                return (
+                  <div
+                    key="DEMI"
+                    className={`mb-4 ${phase.headerClass} print:bg-white print:text-black print:border-black`}
+                  >
+                    <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
+                      <Trophy /> {phase.label} (2 Poules de 4)
+                      <span className="text-[10px] font-bold opacity-80 bg-black/20 px-2 py-0.5 rounded-full">
+                        {getPhaseTourRangeLabel("DEMI", tournament.phaseConfig)}
+                      </span>
+                    </div>
+                    <div className="bg-slate-100 text-slate-900 p-2 space-y-3 print:bg-white">
+                      {DEMI_POULE_DEFS.map((dDef) => {
+                        const dRank = getTeamRanking(dDef.key);
+                        if (dRank.length === 0) return null;
+                        return (
+                          <div
+                            key={dDef.key}
+                            className="bg-white rounded-xl overflow-hidden shadow-sm border border-amber-300 break-inside-avoid"
+                          >
+                            <div className="bg-amber-100 text-amber-900 px-3 py-1.5 text-xs font-black uppercase tracking-widest flex justify-between items-center print:bg-gray-200 print:text-black">
+                              <span>{dDef.title.toUpperCase()}</span>
+                              <span>{dRank.length} équipes</span>
+                            </div>
+                            {dRank.map((t, i) => (
+                              <div
+                                key={t.name}
+                                className="p-3 flex items-center justify-between border-t border-slate-100"
+                              >
+                                <div className="flex items-center gap-3">
+                                  <div
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm ${
+                                      i < 2
+                                        ? "bg-amber-600 text-white"
+                                        : "bg-slate-200 text-slate-600"
+                                    } print:border print:text-black print:bg-white`}
+                                  >
+                                    {i + 1}
+                                  </div>
+                                  <div className="font-bold text-base text-slate-800">
+                                    {t.name}
+                                  </div>
+                                </div>
+                                <div className="text-2xl font-black text-amber-900 print:text-black">
+                                  {t.score}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
               if (phase.key === "QUART" && hasQuartSubPoules) {
                 return (
                   <div
@@ -4762,8 +4996,46 @@ const TournamentRanking = ({ tournament }) => {
           </div>
         ) : (
           <div className="divide-y bg-slate-50 print:bg-white">
-            {/* PHASES FINALES INDIVIDUEL (F1, F2, DEMI, QUART A-D, 8E) */}
+            {/* PHASES FINALES INDIVIDUEL (F1, F2, DEMI 1-2, QUART A-D, 8E) */}
             {activeFinalPhases.map((phase) => {
+              if (phase.key === "DEMI" && hasDemiSubPoules) {
+                return (
+                  <div
+                    key="DEMI"
+                    className={`mb-4 ${phase.headerClass} print:bg-white print:text-black print:border-black`}
+                  >
+                    <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
+                      <Trophy /> {phase.label} (2 Poules de 4)
+                      <span className="text-[10px] font-bold opacity-80 bg-black/20 px-2 py-0.5 rounded-full">
+                        {getPhaseTourRangeLabel("DEMI", tournament.phaseConfig)}
+                      </span>
+                    </div>
+                    <div className="bg-slate-100 text-slate-900 p-2 space-y-3 print:bg-white">
+                      {DEMI_POULE_DEFS.map((dDef) => {
+                        const dRank = getIndividualRanking(dDef.key);
+                        if (dRank.length === 0) return null;
+                        return (
+                          <div
+                            key={dDef.key}
+                            className="bg-white rounded-xl overflow-hidden shadow-sm border border-amber-300 break-inside-avoid"
+                          >
+                            <div className="bg-amber-100 text-amber-900 px-3 py-1.5 text-xs font-black uppercase tracking-widest flex justify-between items-center print:bg-gray-200 print:text-black">
+                              <span>{dDef.title.toUpperCase()}</span>
+                              <span>{dRank.length} joueurs</span>
+                            </div>
+                            <div className="divide-y bg-white">
+                              {dRank.map((p, i, arr) =>
+                                renderPlayerRow(p, i, arr.length)
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
               if (phase.key === "QUART" && hasQuartSubPoules) {
                 return (
                   <div
