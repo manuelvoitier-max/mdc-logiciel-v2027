@@ -137,8 +137,18 @@ const FINAL_PHASE_DEFS = [
 // Ordre d'affichage des phases finales dans les classements (du plus prestigieux au premier tour final)
 const FINAL_PHASE_DISPLAY_ORDER = ["F", "F2", "DEMI", "QUART", "8E"];
 
+// Sous-poules dédiées aux Quarts de Finale (4 poules de 4)
+const QUART_POULE_DEFS = [
+  { key: "QUART_A", label: "A", short: "1/4 A", title: "Quarts de Finale — Poule A" },
+  { key: "QUART_B", label: "B", short: "1/4 B", title: "Quarts de Finale — Poule B" },
+  { key: "QUART_C", label: "C", short: "1/4 C", title: "Quarts de Finale — Poule C" },
+  { key: "QUART_D", label: "D", short: "1/4 D", title: "Quarts de Finale — Poule D" },
+];
+const QUART_POULE_KEYS = QUART_POULE_DEFS.map((p) => p.key);
+
 const getPouleDef = (key) => ALL_POULE_DEFS.find((p) => p.key === key);
 const getFinalPhaseDef = (key) => FINAL_PHASE_DEFS.find((p) => p.key === key);
+const getQuartPouleDef = (key) => QUART_POULE_DEFS.find((p) => p.key === key);
 
 // Calcul du nombre de poules actives pour un tournoi donné (minimum 4)
 const getActivePouleCount = (tournament) => {
@@ -153,8 +163,9 @@ const getActivePouleCount = (tournament) => {
 
 // Calcul du score d'un joueur pour une phase finale selon la configuration des tours (minTour / maxTour)
 const computeFinalPhaseScore = (playerHistory, phaseKey, phaseConfig) => {
-  const def = getFinalPhaseDef(phaseKey);
-  const cfg = phaseConfig?.[phaseKey] || {};
+  const effectiveKey = QUART_POULE_KEYS.includes(phaseKey) ? "QUART" : phaseKey;
+  const def = getFinalPhaseDef(effectiveKey);
+  const cfg = phaseConfig?.[effectiveKey] || {};
   const minTour =
     cfg.minTour !== undefined && cfg.minTour !== ""
       ? parseInt(cfg.minTour, 10)
@@ -179,8 +190,9 @@ const computeFinalPhaseScore = (playerHistory, phaseKey, phaseConfig) => {
 
 // Libellé de la plage de tours affichée pour une phase finale
 const getPhaseTourRangeLabel = (phaseKey, phaseConfig) => {
-  const def = getFinalPhaseDef(phaseKey);
-  const cfg = phaseConfig?.[phaseKey] || {};
+  const effectiveKey = QUART_POULE_KEYS.includes(phaseKey) ? "QUART" : phaseKey;
+  const def = getFinalPhaseDef(effectiveKey);
+  const cfg = phaseConfig?.[effectiveKey] || {};
   const minTour =
     cfg.minTour !== undefined && cfg.minTour !== ""
       ? parseInt(cfg.minTour, 10)
@@ -294,7 +306,7 @@ for (let tour = 6; tour <= 11; tour++) {
 
 // ==============================================
 // SIMULATION OFFICIELLE : COUPE DE MARTINIQUE (24 ÉQUIPES)
-// 8e : 24 équipes (6 Poules de 4) -> Quarts : 16 -> Demis : 8 -> Finale unique : 4
+// 8e : 24 équipes (6 Poules de 4) -> Quarts : 16 (4 Poules A-D) -> Demis : 8 -> Finale unique : 4
 // ==============================================
 const COUPE_MARTINIQUE_TEAMS = [
   { name: "L'Alliance", paid: false },
@@ -323,22 +335,43 @@ const COUPE_MARTINIQUE_TEAMS = [
   { name: "Lanterne Rouge", paid: false },
 ];
 
+// Liste de 96 noms réalistes pour les joueurs de la simulation Coupe de Martinique
+const SIMUL_FIRST_NAMES = [
+  "Kévin", "Steeve", "Yannick", "Fabrice", "Cédric", "Loïc", "Mickaël", "Olivier",
+  "Didier", "Thierry", "Laurent", "Sébastien", "Jean-Marc", "Jean-Luc", "Willy", "Éric",
+  "Patrice", "Franck", "David", "Pascal", "Lionel", "Stéphane", "Bruno", "Christophe",
+  "Gilles", "Hervé", "Julien", "Mathieu", "Nicolas", "Romain", "Thomas", "Vincent",
+  "Alex", "Damien", "Florian", "Gaël", "Hugo", "Jérémy", "Ludovic", "Maxime",
+  "Nadia", "Sandrine", "Céline", "Aurélie", "Mélanie", "Sabrina", "Vanessa", "Jessica",
+];
+
+const SIMUL_LAST_INITIALS = [
+  "L.", "M.", "B.", "D.", "R.", "C.", "P.", "G.", "T.", "V.", "N.", "S.",
+];
+
 const buildCoupeMartiniqueSimulation = () => {
   const teamNames = COUPE_MARTINIQUE_TEAMS.map((t) => t.name);
   const registrations = [];
   const teamPlayersMap = {};
   let tourneyNum = 1;
 
-  // 4 joueurs par équipe = 96 joueurs au total
+  // 4 joueurs par équipe = 96 joueurs avec des noms distincts
   COUPE_MARTINIQUE_TEAMS.forEach((team, tIdx) => {
     teamPlayersMap[team.name] = [];
     for (let p = 1; p <= 4; p++) {
+      const globalIdx = tIdx * 4 + (p - 1);
       const playerId = 1000 + tIdx * 4 + p;
+      const firstName = SIMUL_FIRST_NAMES[globalIdx % SIMUL_FIRST_NAMES.length];
+      const lastInit =
+        SIMUL_LAST_INITIALS[
+          (Math.floor(globalIdx / SIMUL_FIRST_NAMES.length) * 4 + tIdx + p) %
+            SIMUL_LAST_INITIALS.length
+        ];
       teamPlayersMap[team.name].push(playerId);
       registrations.push({
         playerId,
         memberNumber: playerId,
-        name: `J${p} ${team.name}`,
+        name: `${firstName} ${lastInit}`,
         tourneyNumber: tourneyNum++,
         paid: team.paid,
         team: team.name,
@@ -357,6 +390,10 @@ const buildCoupeMartiniqueSimulation = () => {
     POULE_F: [],
     "8E": [],
     QUART: [],
+    QUART_A: [],
+    QUART_B: [],
+    QUART_C: [],
+    QUART_D: [],
     DEMI: [],
     F: [],
     F2: [],
@@ -381,7 +418,6 @@ const buildCoupeMartiniqueSimulation = () => {
 
     for (let tour = tourStart; tour <= tourEnd; tour++) {
       groupsOf4Teams.forEach((groupTeams) => {
-        // 4 tables simultanées par groupe de 4 équipes (1 joueur de chaque équipe par table)
         for (let tableIdx = 0; tableIdx < 4; tableIdx++) {
           const tablePlayers = groupTeams.map((tName, teamOffset) => {
             const pSlot = (tableIdx + tour + teamOffset) % 4;
@@ -391,7 +427,6 @@ const buildCoupeMartiniqueSimulation = () => {
             };
           });
 
-          // 8 parties par tour (chaque joueur se repose 2 parties)
           for (let h = 0; h < 8; h++) {
             const restingIdx = Math.floor(h / 2) % 4;
             const activeThree = tablePlayers
@@ -421,7 +456,6 @@ const buildCoupeMartiniqueSimulation = () => {
     return phaseScores;
   };
 
-  // Helper pour découper une liste d'équipes en groupes de 4
   const chunk4 = (arr) => {
     const res = [];
     for (let i = 0; i < arr.length; i += 4) {
@@ -441,9 +475,18 @@ const buildCoupeMartiniqueSimulation = () => {
     .slice(0, 16);
   poules.QUART = qualifiedQuarts;
 
-  // PHASE 2 : Quarts de Finale — 16 équipes en 4 groupes de 4 (5 tours : Tours 6 à 10)
+  // Répartition des 16 qualifiés en 4 poules de 4 (Quart Poule A, B, C, D) en serpentin
+  qualifiedQuarts.forEach((tName, idx) => {
+    const pot = Math.floor(idx / 4);
+    const pos = idx % 4;
+    const qIdx = pot % 2 === 0 ? pos : 3 - pos;
+    poules[QUART_POULE_KEYS[qIdx]].push(tName);
+  });
+
+  // PHASE 2 : Quarts de Finale — 16 équipes en 4 poules de 4 (5 tours : Tours 6 à 10)
+  const quartGroups = QUART_POULE_KEYS.map((k) => poules[k]);
   const scoresQuarts = simulatePhase(
-    chunk4(qualifiedQuarts),
+    quartGroups,
     6,
     10,
     "05/12/2026",
@@ -526,7 +569,6 @@ const extractTourNumber = (tableVal) => {
 };
 
 // Garde-fou tour par tour : calcule les joueurs déjà saisis et les joueurs manquants pour un tour donné
-// scopeOverride : "AUTO" (détection par plage de tours), "ALL" (tous les inscrits) ou clé de phase ("8E", "QUART", "DEMI", "F", "F2")
 const computeTourGuardStats = (tournament, tourNumRaw, scopeOverride = "AUTO") => {
   const tNum = parseInt(tourNumRaw, 10);
   if (!tNum || isNaN(tNum)) {
@@ -553,13 +595,18 @@ const computeTourGuardStats = (tournament, tourNumRaw, scopeOverride = "AUTO") =
   });
 
   const allRegistrations = tournament.registrations || [];
-
-  // Recense toutes les phases finales actives du tournoi avec leurs joueurs qualifiés
   const availablePhases = [];
   const matchedPhases = [];
 
   for (const phase of FINAL_PHASE_DEFS) {
-    const entries = tournament.poules?.[phase.key] || [];
+    let entries = tournament.poules?.[phase.key] || [];
+    if (phase.key === "QUART") {
+      const merged = new Set(entries);
+      QUART_POULE_KEYS.forEach((qk) => {
+        (tournament.poules?.[qk] || []).forEach((id) => merged.add(id));
+      });
+      entries = Array.from(merged);
+    }
     if (entries.length === 0) continue;
 
     const phasePlayers = tournament.isTeamMode
@@ -603,7 +650,6 @@ const computeTourGuardStats = (tournament, tourNumRaw, scopeOverride = "AUTO") =
         activeScopeKey = manualPhase.def.key;
       }
     } else if (matchedPhases.length > 0) {
-      // Fusionne les joueurs si plusieurs phases partagent exactement la même plage de tours (ex: F1 + F2)
       const uniqueMap = new Map();
       matchedPhases.forEach((mp) => {
         mp.players.forEach((p) => uniqueMap.set(p.playerId, p));
@@ -1240,7 +1286,6 @@ export default function App() {
     try {
       const savedV27 = localStorage.getItem(STORAGE_KEY);
       if (savedV27) return hydrateSavedTeams(JSON.parse(savedV27));
-      // Migration automatique depuis v26 si présente dans le navigateur
       const savedV26 = localStorage.getItem(LEGACY_STORAGE_KEY);
       if (savedV26) return hydrateSavedTeams(JSON.parse(savedV26));
     } catch (e) {
@@ -1310,7 +1355,7 @@ export default function App() {
     setCurrentTournamentId(simT.id);
     setView("TOURNAMENT_RANKING");
     notify(
-      "Simulation générée (5 tours/phase) : 8e (T1-T5) → 1/4 (T6-T10) → 1/2 (T11-T15) → Finale (T16-T20) !"
+      "Simulation générée : 8e (T1-T5) → 1/4 en 4 poules A-D (T6-T10) → 1/2 (T11-T15) → Finale (T16-T20) !"
     );
   };
 
@@ -1382,7 +1427,6 @@ export default function App() {
     r.readAsDataURL(file);
   };
 
-  // Mémoire globale des noms d'équipes (ajout / suppression)
   const saveGlobalTeam = (teamName) => {
     const clean = (teamName || "").trim();
     if (!clean) return;
@@ -1448,6 +1492,7 @@ export default function App() {
             label: "Membres uniquement",
             onClick: () => {
               setData((prev) => ({
+                ...prev,
                 members: Array.isArray(parsed.members) ? parsed.members : [],
                 tournaments: [],
                 logo: parsed.logo || prev.logo,
@@ -1763,7 +1808,7 @@ const Dashboard = ({
                   Simuler Coupe de Martinique (24 Équipes)
                 </span>
                 <span className="text-[11px] text-white/80 font-medium">
-                  5 tours/phase : 8e (24) → 1/4 (16) → 1/2 (8) → Finale (4)
+                  5 tours/phase : 8e (24) → 1/4 A-D (16) → 1/2 (8) → Finale (4)
                 </span>
               </div>
             </div>
@@ -2176,7 +2221,6 @@ const TournamentInterface = ({
     onUpdate({ ...tournament, teams: [...(tournament.teams || []), clean] });
   };
 
-  // Assignation exclusive à une Poule de qualification (ne touche pas aux Phases Finales)
   const updateQualificationPoule = (entityId, pouleKey) => {
     const newPoules = { ...(tournament.poules || {}) };
     QUALIF_POULE_KEYS.forEach((pk) => {
@@ -2191,20 +2235,44 @@ const TournamentInterface = ({
     onUpdate({ ...tournament, poules: newPoules });
   };
 
-  // Activation / Désactivation d'une entité dans une Phase Finale (8E, QUART, DEMI, F, F2)
-  // Cumulable : permet de suivre le parcours complet (Poule -> 8e -> 1/4 -> 1/2 -> Finale)
   const toggleFinalPhase = (entityId, phaseKey) => {
     const newPoules = { ...(tournament.poules || {}) };
     const current = newPoules[phaseKey] || [];
     if (current.includes(entityId)) {
       newPoules[phaseKey] = current.filter((id) => id !== entityId);
+      if (phaseKey === "QUART") {
+        QUART_POULE_KEYS.forEach((qk) => {
+          if (newPoules[qk]) {
+            newPoules[qk] = newPoules[qk].filter((id) => id !== entityId);
+          }
+        });
+      }
     } else {
       newPoules[phaseKey] = [...current, entityId];
     }
     onUpdate({ ...tournament, poules: newPoules });
   };
 
-  // Ajouter / Retirer une poule de qualification (de 4 jusqu'à 12 poules : A..L)
+  const updateQuartPoule = (entityId, quartPouleKey) => {
+    const newPoules = { ...(tournament.poules || {}) };
+    QUART_POULE_KEYS.forEach((qk) => {
+      if (newPoules[qk]) {
+        newPoules[qk] = newPoules[qk].filter((id) => id !== entityId);
+      }
+    });
+    const currentQuart = newPoules.QUART || [];
+    if (quartPouleKey) {
+      if (!newPoules[quartPouleKey]) newPoules[quartPouleKey] = [];
+      newPoules[quartPouleKey] = [...newPoules[quartPouleKey], entityId];
+      if (!currentQuart.includes(entityId)) {
+        newPoules.QUART = [...currentQuart, entityId];
+      }
+    } else {
+      newPoules.QUART = currentQuart.filter((id) => id !== entityId);
+    }
+    onUpdate({ ...tournament, poules: newPoules });
+  };
+
   const changePouleCount = (delta) => {
     const currentCount = getActivePouleCount(tournament);
     const nextCount = Math.min(
@@ -2214,7 +2282,6 @@ const TournamentInterface = ({
     onUpdate({ ...tournament, pouleCount: nextCount });
   };
 
-  // Mise à jour de la plage de tours (minTour / maxTour) d'une phase finale
   const updatePhaseConfig = (phaseKey, field, value) => {
     const prevCfg = tournament.phaseConfig || {};
     const phaseObj = prevCfg[phaseKey] || { minTour: 6, maxTour: "" };
@@ -2252,6 +2319,7 @@ const TournamentInterface = ({
           tournament={tournament}
           onUpdateQualifPoule={updateQualificationPoule}
           onToggleFinalPhase={toggleFinalPhase}
+          onUpdateQuartPoule={updateQuartPoule}
           onChangePouleCount={changePouleCount}
           onUpdatePhaseConfig={updatePhaseConfig}
         />
@@ -2405,7 +2473,6 @@ const RegistrationDesk = ({
   const [newTeamName, setNewTeamName] = useState("");
   const [showMemoryTeams, setShowMemoryTeams] = useState(false);
 
-  // Équipes en mémoire pas encore ajoutées au tournoi courant
   const availableSavedTeams = useMemo(() => {
     const q = newTeamName.trim().toLowerCase();
     return savedTeams
@@ -2459,7 +2526,6 @@ const RegistrationDesk = ({
             </button>
           </div>
 
-          {/* ÉQUIPES EN MÉMOIRE (AJOUT EN 1 CLIC SANS RETAPER) */}
           {(showMemoryTeams || newTeamName.trim().length > 0) &&
             availableSavedTeams.length > 0 && (
               <div className="mb-3 p-2.5 bg-slate-50 rounded-lg border border-slate-200">
@@ -2565,12 +2631,13 @@ const RegistrationDesk = ({
 };
 
 // ==============================================
-// GESTION DES POULES (>4) & PHASES FINALES (8e, 1/4, 1/2, F1, F2)
+// GESTION DES POULES (>4) & PHASES FINALES (8e, 1/4 A-D, 1/2, F1, F2)
 // ==============================================
 const PouleManagement = ({
   tournament,
   onUpdateQualifPoule,
   onToggleFinalPhase,
+  onUpdateQuartPoule,
   onChangePouleCount,
   onUpdatePhaseConfig,
 }) => {
@@ -2615,6 +2682,13 @@ const PouleManagement = ({
     return "";
   };
 
+  const getQuartPoule = (id) => {
+    for (const qDef of QUART_POULE_DEFS) {
+      if (tournament.poules?.[qDef.key]?.includes(id)) return qDef.key;
+    }
+    return "";
+  };
+
   const isInPhase = (id, phaseKey) => {
     return (tournament.poules?.[phaseKey] || []).includes(id);
   };
@@ -2629,7 +2703,6 @@ const PouleManagement = ({
 
   return (
     <div className="space-y-4">
-      {/* SÉLECTEUR D'ONGLET : POULES DE QUALIF vs PHASES FINALES */}
       <div className="bg-white p-2 rounded-xl shadow flex gap-2 border border-slate-200">
         <button
           onClick={() => setSubTab("QUALIF")}
@@ -2653,7 +2726,6 @@ const PouleManagement = ({
         </button>
       </div>
 
-      {/* BARRE DE RECHERCHE RAPIDE */}
       <div className="relative">
         <input
           type="text"
@@ -2669,7 +2741,6 @@ const PouleManagement = ({
 
       {subTab === "QUALIF" ? (
         <>
-          {/* PANNEAU POULES DE QUALIFICATION (EXTENSIBLE JUSQU'À 12 POULES) */}
           <div className="bg-white p-4 rounded-xl shadow border-l-8 border-purple-600">
             <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
               <div>
@@ -2751,7 +2822,6 @@ const PouleManagement = ({
             </div>
           </div>
 
-          {/* RÉCAPITULATIF DES POULES ACTIVES */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {visiblePoules.map((pDef) => {
               const entitiesIn = tournament.poules?.[pDef.key] || [];
@@ -2781,7 +2851,6 @@ const PouleManagement = ({
         </>
       ) : (
         <>
-          {/* PANNEAU PHASES FINALES : 8e, 1/4, 1/2, FINALE F1, FINALE F2 */}
           <div className="bg-white p-4 rounded-xl shadow border-l-8 border-[#d4af37]">
             <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
               <div>
@@ -2790,8 +2859,8 @@ const PouleManagement = ({
                 </h3>
                 <p className="text-xs text-slate-500">
                   Qualifiez les {tournament.isTeamMode ? "équipes" : "joueurs"}{" "}
-                  pour les 8e, Quarts, Demis et Finales sans perdre leur poule
-                  d&apos;origine.
+                  pour les 8e, Quarts (4 poules A-D), Demis et Finales sans
+                  perdre leur poule d&apos;origine.
                 </p>
               </div>
               <button
@@ -2803,72 +2872,58 @@ const PouleManagement = ({
               </button>
             </div>
 
-            {/* CONFIGURATION OPTIONNELLE DES TOURS PAR PHASE FINALE */}
             {showTourConfig && (
-              <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 animate-in fade-in">
-                <div className="text-[11px] font-black uppercase text-slate-600 mb-1">
-                  Plage de tours comptabilisés (Reset des scores par phase)
+              <div className="mb-4 p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                <div className="text-[10px] font-black uppercase text-slate-500 tracking-wider">
+                  Plage de tours comptabilisée par phase (Reset des scores)
                 </div>
-                <p className="text-[11px] text-slate-500 mb-2">
-                  Par défaut, chaque phase finale compte à partir du Tour 6.
-                  Ajustez les tours min/max si votre tournoi enchaîne 8e, Quarts,
-                  Demis puis Finale.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {FINAL_PHASE_DEFS.map((phase) => {
-                    const cfg = tournament.phaseConfig?.[phase.key] || {};
-                    const minVal =
-                      cfg.minTour !== undefined
-                        ? cfg.minTour
-                        : phase.defaultMinTour;
-                    const maxVal = cfg.maxTour !== undefined ? cfg.maxTour : "";
-                    return (
-                      <div
-                        key={phase.key}
-                        className="flex items-center justify-between bg-white p-2 rounded-lg border border-slate-200 text-xs"
-                      >
-                        <span className="font-black text-slate-700">
-                          {phase.label}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] text-slate-400 font-bold">
-                            De T
-                          </span>
-                          <input
-                            type="number"
-                            min="1"
-                            value={minVal}
-                            onChange={(e) =>
-                              onUpdatePhaseConfig(
-                                phase.key,
-                                "minTour",
-                                e.target.value
-                              )
-                            }
-                            className="w-12 p-1 border rounded text-center font-bold bg-slate-50"
-                          />
-                          <span className="text-[10px] text-slate-400 font-bold">
-                            à T
-                          </span>
-                          <input
-                            type="number"
-                            min="1"
-                            placeholder="∞"
-                            value={maxVal}
-                            onChange={(e) =>
-                              onUpdatePhaseConfig(
-                                phase.key,
-                                "maxTour",
-                                e.target.value
-                              )
-                            }
-                            className="w-12 p-1 border rounded text-center font-bold bg-slate-50"
-                          />
-                        </div>
+                {FINAL_PHASE_DEFS.map((phase) => {
+                  const cfg = tournament.phaseConfig?.[phase.key] || {
+                    minTour: phase.defaultMinTour,
+                    maxTour: "",
+                  };
+                  return (
+                    <div
+                      key={phase.key}
+                      className="flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-lg border border-slate-100"
+                    >
+                      <span className="font-bold text-xs text-slate-700 w-32">
+                        {phase.label}
+                      </span>
+                      <div className="flex items-center gap-2 text-xs">
+                        <label className="text-slate-400 font-bold">De T</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={cfg.minTour ?? phase.defaultMinTour}
+                          onChange={(e) =>
+                            onUpdatePhaseConfig(
+                              phase.key,
+                              "minTour",
+                              e.target.value
+                            )
+                          }
+                          className="w-14 p-1 border rounded text-center font-black"
+                        />
+                        <label className="text-slate-400 font-bold">à T</label>
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="∞"
+                          value={cfg.maxTour ?? ""}
+                          onChange={(e) =>
+                            onUpdatePhaseConfig(
+                              phase.key,
+                              "maxTour",
+                              e.target.value
+                            )
+                          }
+                          className="w-14 p-1 border rounded text-center font-black"
+                        />
                       </div>
-                    );
-                  })}
-                </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -2880,9 +2935,9 @@ const PouleManagement = ({
                 </div>
               ) : (
                 filteredEntities.map((entity) => {
-                  const qPouleKey = getQualifPoule(entity.id);
-                  const qPouleLabel = qPouleKey
-                    ? getPouleDef(qPouleKey)?.label
+                  const qualifPouleKey = getQualifPoule(entity.id);
+                  const qualifLabel = qualifPouleKey
+                    ? getPouleDef(qualifPouleKey)?.label
                     : null;
                   return (
                     <div
@@ -2894,14 +2949,64 @@ const PouleManagement = ({
                           {entity.num ? `#${entity.num} ` : ""}
                           {entity.name}
                         </span>
-                        {qPouleLabel && (
-                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">
-                            P.{qPouleLabel}
+                        {qualifLabel && (
+                          <span className="text-[10px] font-black bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">
+                            Poule {qualifLabel}
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {FINAL_PHASE_DEFS.map((phase) => {
+                      <div className="flex flex-wrap gap-1.5 items-center">
+                        {/* 8e de Finale */}
+                        {(() => {
+                          const phase8e = getFinalPhaseDef("8E");
+                          const active = isInPhase(entity.id, "8E");
+                          return (
+                            <button
+                              onClick={() => onToggleFinalPhase(entity.id, "8E")}
+                              className={`px-2.5 h-8 rounded-full font-black text-xs border transition-all ${
+                                active
+                                  ? phase8e.btnActive
+                                  : "bg-white text-slate-400 border-slate-200 hover:border-slate-400"
+                              }`}
+                            >
+                              {phase8e.short}
+                            </button>
+                          );
+                        })()}
+
+                        {/* Quarts de Finale : 4 Poules (A, B, C, D) */}
+                        <div className="flex items-center gap-1 bg-indigo-50/70 px-1.5 py-0.5 rounded-full border border-indigo-200">
+                          <span className="text-[9px] font-black text-indigo-700 uppercase pl-1">
+                            1/4:
+                          </span>
+                          {QUART_POULE_DEFS.map((qDef) => {
+                            const isQActive =
+                              getQuartPoule(entity.id) === qDef.key;
+                            return (
+                              <button
+                                key={qDef.key}
+                                onClick={() =>
+                                  onUpdateQuartPoule(
+                                    entity.id,
+                                    isQActive ? null : qDef.key
+                                  )
+                                }
+                                className={`w-7 h-7 rounded-full font-black text-xs border transition-all ${
+                                  isQActive
+                                    ? "bg-indigo-600 text-white border-indigo-600 shadow-md scale-105"
+                                    : "bg-white text-slate-400 border-slate-200 hover:border-indigo-400"
+                                }`}
+                                title={qDef.title}
+                              >
+                                {qDef.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Demi, Finale F1, Finale F2 */}
+                        {["DEMI", "F", "F2"].map((pKey) => {
+                          const phase = getFinalPhaseDef(pKey);
                           const active = isInPhase(entity.id, phase.key);
                           return (
                             <button
@@ -2927,9 +3032,57 @@ const PouleManagement = ({
             </div>
           </div>
 
-          {/* RÉCAPITULATIF DES PHASES FINALES ACTIVES */}
+          {/* RÉCAPITULATIF DES 4 POULES DE QUARTS DE FINALE (A, B, C, D) */}
+          {QUART_POULE_DEFS.some(
+            (qDef) => (tournament.poules?.[qDef.key] || []).length > 0
+          ) && (
+            <div className="bg-indigo-50/60 p-3 rounded-xl border border-indigo-200">
+              <div className="text-xs font-black uppercase text-indigo-900 mb-2 flex justify-between items-center">
+                <span className="flex items-center gap-1.5">
+                  <Trophy size={14} className="text-indigo-600" /> Quarts de
+                  Finale — 4 Poules de 4
+                </span>
+                <span className="text-[10px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded">
+                  {getPhaseTourRangeLabel("QUART", tournament.phaseConfig)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {QUART_POULE_DEFS.map((qDef) => {
+                  const entitiesIn = tournament.poules?.[qDef.key] || [];
+                  return (
+                    <div
+                      key={qDef.key}
+                      className="bg-white p-2.5 rounded-lg shadow-sm border border-indigo-200"
+                    >
+                      <div className="text-xs font-black uppercase mb-1.5 border-b pb-1 text-indigo-700 flex justify-between items-center">
+                        <span>Poule {qDef.label}</span>
+                        <span className="bg-indigo-100 text-indigo-800 px-1.5 rounded text-[10px]">
+                          {entitiesIn.length}
+                        </span>
+                      </div>
+                      {entitiesIn.length === 0 ? (
+                        <div className="text-[11px] text-slate-400 italic">
+                          Vide
+                        </div>
+                      ) : (
+                        <ul className="text-xs space-y-1 max-h-36 overflow-y-auto">
+                          {entitiesIn.map((eId) => (
+                            <li key={eId} className="font-bold truncate">
+                              - {getEntityDisplayName(eId)}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* RÉCAPITULATIF DES AUTRES PHASES FINALES ACTIVES */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {FINAL_PHASE_DEFS.map((phase) => {
+            {FINAL_PHASE_DEFS.filter((p) => p.key !== "QUART").map((phase) => {
               const entitiesIn = tournament.poules?.[phase.key] || [];
               if (entitiesIn.length === 0) return null;
               return (
@@ -2988,13 +3141,11 @@ const TeamMatchSheet = ({ tournament, onUpdate, notify }) => {
   const [showMissingList, setShowMissingList] = useState(false);
   const [scopeOverride, setScopeOverride] = useState("AUTO");
 
-  // Dès qu'on change de numéro de tour, on recale automatiquement le garde-fou sur la phase du tour
   useEffect(() => {
     setScopeOverride("AUTO");
     setShowMissingList(false);
   }, [tourNum]);
 
-  // Calcul en temps réel du garde-fou pour le tour courant
   const tourGuard = useMemo(
     () => computeTourGuardStats(tournament, tourNum, scopeOverride),
     [tournament, tourNum, scopeOverride]
@@ -3046,7 +3197,6 @@ const TeamMatchSheet = ({ tournament, onUpdate, notify }) => {
       return;
     }
 
-    // GARDE-FOU ANTI-DOUBLE SAISIE SUR LE MÊME TOUR
     if (tourGuard.valid) {
       const alreadyScoredPlayers = players
         .filter((pid) => tourGuard.scoredIds.has(pid))
@@ -3167,7 +3317,6 @@ const TeamMatchSheet = ({ tournament, onUpdate, notify }) => {
             />
           </div>
 
-          {/* GARDE-FOU TOUR PAR TOUR : ALERTE DE COMPLÉTUDE */}
           {tourGuard.valid && tourGuard.expectedPlayers.length > 0 && (
             <div className="col-span-2 mb-2">
               <div
@@ -3218,7 +3367,6 @@ const TeamMatchSheet = ({ tournament, onUpdate, notify }) => {
                   </div>
                 </div>
 
-                {/* SÉLECTEUR RAPIDE DE PHASE (AUTO PAR DÉFAUT SELON LE NUMÉRO DU TOUR) */}
                 {tourGuard.availablePhases.length > 0 && (
                   <div className="mt-2 pt-2 border-t border-black/10 flex flex-wrap items-center gap-1.5">
                     <span className="text-[10px] font-black uppercase opacity-60 mr-1">
@@ -3550,7 +3698,6 @@ const MatchEntry = ({
     if (slots.some((x) => !x.playerId)) return "Joueur manquant";
     if (new Set(slots.map((x) => x.playerId)).size !== 3) return "Doublon";
 
-    // Garde-fou anti-double saisie sur le même tour (hors édition de ce match)
     const parsedTour = extractTourNumber(tableNum);
     if (parsedTour && !editingMatchId) {
       const guard = computeTourGuardStats(tournament, parsedTour, "ALL");
@@ -3897,21 +4044,37 @@ const TournamentRanking = ({ tournament }) => {
     return Math.max(5, maxTour);
   }, [ranking]);
 
-  // Liste des poules de qualification actives (A..L)
   const activeQualifPoules = useMemo(() => {
     return ALL_POULE_DEFS.filter(
       (def) => (tournament.poules?.[def.key] || []).length > 0
     );
   }, [tournament.poules]);
 
-  // Liste des phases finales actives (dans l'ordre F1, F2, Demi, Quart, 8e)
   const activeFinalPhases = useMemo(() => {
     return FINAL_PHASE_DISPLAY_ORDER.map((k) => getFinalPhaseDef(k)).filter(
-      (def) => def && (tournament.poules?.[def.key] || []).length > 0
+      (def) => {
+        if (!def) return false;
+        if (def.key === "QUART") {
+          return (
+            (tournament.poules?.QUART || []).length > 0 ||
+            QUART_POULE_KEYS.some(
+              (qk) => (tournament.poules?.[qk] || []).length > 0
+            )
+          );
+        }
+        return (tournament.poules?.[def.key] || []).length > 0;
+      }
     );
   }, [tournament.poules]);
 
-  const isFinalPhaseKey = (key) => FINAL_PHASE_DISPLAY_ORDER.includes(key);
+  const hasQuartSubPoules = useMemo(() => {
+    return QUART_POULE_KEYS.some(
+      (qk) => (tournament.poules?.[qk] || []).length > 0
+    );
+  }, [tournament.poules]);
+
+  const isFinalPhaseKey = (key) =>
+    FINAL_PHASE_DISPLAY_ORDER.includes(key) || QUART_POULE_KEYS.includes(key);
 
   const getTeamRanking = (filterKey = null) => {
     const teams = {};
@@ -3942,9 +4105,11 @@ const TournamentRanking = ({ tournament }) => {
     const isFinal = filterKey && isFinalPhaseKey(filterKey);
 
     if (filterKey) {
-      const idsInGroup = tournament.poules?.[filterKey] || [];
+      const entriesInGroup = tournament.poules?.[filterKey] || [];
       players = players.filter((p) =>
-        idsInGroup.includes(p.playerId.toString())
+        tournament.isTeamMode
+          ? entriesInGroup.includes(p.team)
+          : entriesInGroup.includes(p.playerId.toString())
       );
     }
 
@@ -4082,7 +4247,6 @@ const TournamentRanking = ({ tournament }) => {
     );
   };
 
-  // Rendu d'un tableau matriciel pour une poule ou une phase finale
   const renderMatrixBlock = (groupKey, title, headerClass, isFinal) => {
     const groupEntries = tournament.poules?.[groupKey] || [];
     if (groupEntries.length === 0) return null;
@@ -4269,7 +4433,6 @@ const TournamentRanking = ({ tournament }) => {
           </div>
         </div>
 
-        {/* Header impression */}
         <div className="hidden print:block text-center p-4">
           <h1 className="text-2xl font-black">{tournament.name}</h1>
           <p className="text-sm text-gray-500">
@@ -4282,7 +4445,6 @@ const TournamentRanking = ({ tournament }) => {
           </p>
         </div>
 
-        {/* Total Cochons Given Display */}
         {!tournament.isTeamMode || mode !== "TEAM" ? (
           <div className="p-2 bg-red-50 border-b border-red-100 text-center">
             <span className="text-xs font-bold text-red-800 uppercase tracking-wider">
@@ -4303,9 +4465,22 @@ const TournamentRanking = ({ tournament }) => {
               )
             )}
 
-            {/* PHASES FINALES EN MODE TABLEAU (8e, 1/4, 1/2, F1, F2) */}
-            {FINAL_PHASE_DEFS.map((phase) =>
-              renderMatrixBlock(
+            {/* PHASES FINALES EN MODE TABLEAU (8e, 1/4 A-D, 1/2, F1, F2) */}
+            {FINAL_PHASE_DEFS.map((phase) => {
+              if (phase.key === "QUART" && hasQuartSubPoules) {
+                return QUART_POULE_DEFS.map((qDef) =>
+                  renderMatrixBlock(
+                    qDef.key,
+                    `${qDef.title.toUpperCase()} (${getPhaseTourRangeLabel(
+                      "QUART",
+                      tournament.phaseConfig
+                    )})`,
+                    phase.matrixHeaderClass,
+                    true
+                  )
+                );
+              }
+              return renderMatrixBlock(
                 phase.key,
                 `${phase.label.toUpperCase()} (${getPhaseTourRangeLabel(
                   phase.key,
@@ -4313,8 +4488,8 @@ const TournamentRanking = ({ tournament }) => {
                 )})`,
                 phase.matrixHeaderClass,
                 true
-              )
-            )}
+              );
+            })}
 
             {/* SUIVI GÉNÉRAL (EN MODE INDIVIDUEL) */}
             {!tournament.isTeamMode && (
@@ -4418,8 +4593,68 @@ const TournamentRanking = ({ tournament }) => {
           </div>
         ) : mode === "TEAM" && tournament.isTeamMode ? (
           <div className="divide-y bg-slate-50 print:bg-white">
-            {/* PHASES FINALES ÉQUIPES (F1, F2, DEMI, QUART, 8E) */}
+            {/* PHASES FINALES ÉQUIPES (F1, F2, DEMI, QUART A-D, 8E) */}
             {activeFinalPhases.map((phase) => {
+              if (phase.key === "QUART" && hasQuartSubPoules) {
+                return (
+                  <div
+                    key="QUART"
+                    className={`mb-4 ${phase.headerClass} print:bg-white print:text-black print:border-black`}
+                  >
+                    <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
+                      <Trophy /> {phase.label} (4 Poules de 4)
+                      <span className="text-[10px] font-bold opacity-80 bg-black/20 px-2 py-0.5 rounded-full">
+                        {getPhaseTourRangeLabel(
+                          "QUART",
+                          tournament.phaseConfig
+                        )}
+                      </span>
+                    </div>
+                    <div className="bg-slate-100 text-slate-900 p-2 space-y-3 print:bg-white">
+                      {QUART_POULE_DEFS.map((qDef) => {
+                        const qRank = getTeamRanking(qDef.key);
+                        if (qRank.length === 0) return null;
+                        return (
+                          <div
+                            key={qDef.key}
+                            className="bg-white rounded-xl overflow-hidden shadow-sm border border-indigo-200 break-inside-avoid"
+                          >
+                            <div className="bg-indigo-100 text-indigo-900 px-3 py-1.5 text-xs font-black uppercase tracking-widest flex justify-between items-center print:bg-gray-200 print:text-black">
+                              <span>QUART — POULE {qDef.label}</span>
+                              <span>{qRank.length} équipes</span>
+                            </div>
+                            {qRank.map((t, i) => (
+                              <div
+                                key={t.name}
+                                className="p-3 flex items-center justify-between border-t border-slate-100"
+                              >
+                                <div className="flex items-center gap-3">
+                                  <div
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm ${
+                                      i < 2
+                                        ? "bg-indigo-600 text-white"
+                                        : "bg-slate-200 text-slate-600"
+                                    } print:border print:text-black print:bg-white`}
+                                  >
+                                    {i + 1}
+                                  </div>
+                                  <div className="font-bold text-base text-slate-800">
+                                    {t.name}
+                                  </div>
+                                </div>
+                                <div className="text-2xl font-black text-indigo-900 print:text-black">
+                                  {t.score}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
               const phaseRank = getTeamRanking(phase.key);
               if (phaseRank.length === 0) return null;
               return (
@@ -4527,8 +4762,49 @@ const TournamentRanking = ({ tournament }) => {
           </div>
         ) : (
           <div className="divide-y bg-slate-50 print:bg-white">
-            {/* PHASES FINALES INDIVIDUEL (F1, F2, DEMI, QUART, 8E) */}
+            {/* PHASES FINALES INDIVIDUEL (F1, F2, DEMI, QUART A-D, 8E) */}
             {activeFinalPhases.map((phase) => {
+              if (phase.key === "QUART" && hasQuartSubPoules) {
+                return (
+                  <div
+                    key="QUART"
+                    className={`mb-4 ${phase.headerClass} print:bg-white print:text-black print:border-black`}
+                  >
+                    <div className="p-3 text-center font-black uppercase tracking-widest text-lg flex items-center justify-center gap-2">
+                      <Trophy /> {phase.label} (4 Poules de 4)
+                      <span className="text-[10px] font-bold opacity-80 bg-black/20 px-2 py-0.5 rounded-full">
+                        {getPhaseTourRangeLabel(
+                          "QUART",
+                          tournament.phaseConfig
+                        )}
+                      </span>
+                    </div>
+                    <div className="bg-slate-100 text-slate-900 p-2 space-y-3 print:bg-white">
+                      {QUART_POULE_DEFS.map((qDef) => {
+                        const qRank = getIndividualRanking(qDef.key);
+                        if (qRank.length === 0) return null;
+                        return (
+                          <div
+                            key={qDef.key}
+                            className="bg-white rounded-xl overflow-hidden shadow-sm border border-indigo-200 break-inside-avoid"
+                          >
+                            <div className="bg-indigo-100 text-indigo-900 px-3 py-1.5 text-xs font-black uppercase tracking-widest flex justify-between items-center print:bg-gray-200 print:text-black">
+                              <span>QUART — POULE {qDef.label}</span>
+                              <span>{qRank.length} joueurs</span>
+                            </div>
+                            <div className="divide-y bg-white">
+                              {qRank.map((p, i, arr) =>
+                                renderPlayerRow(p, i, arr.length)
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
               const phaseRank = getIndividualRanking(phase.key);
               if (phaseRank.length === 0) return null;
               return (
