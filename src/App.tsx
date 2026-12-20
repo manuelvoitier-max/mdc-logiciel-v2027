@@ -557,6 +557,7 @@ const initialMembers = SIMUL_PLAYER_NAMES.map((name, i) => ({
   address: "",
   email: "",
   phone: "",
+  licensed2027: false,
 }));
 
 const initialData = {
@@ -654,7 +655,6 @@ const MergeTournamentsModal = ({ isOpen, tournaments, onMerge, onClose }) => {
     "COUPE DE MARTINIQUE 2026 (COMPLET)"
   );
 
-  // Pré-sélection intelligente des tournois 8e et Quarts si présents
   useEffect(() => {
     if (!isOpen || !tournaments || tournaments.length < 2) return;
     const guess8e =
@@ -1033,15 +1033,24 @@ const PlayerSearch = ({
                       }}
                       className="p-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 flex justify-between items-center group"
                     >
-                      <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-slate-700">
                           {p.name}
                         </span>
-                        <span className="text-[10px] text-slate-400 italic ml-2">
+                        <span className="text-[10px] text-slate-400 italic">
                           (Principal)
                         </span>
+                        {p.licensed2027 ? (
+                          <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.5 rounded-full uppercase">
+                            ✓ Licencié 2027
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold bg-slate-100 text-slate-400 px-1.5 py-0.5 rounded-full uppercase">
+                            Non-lic.
+                          </span>
+                        )}
                       </div>
-                      <span className="text-sm font-mono px-2 py-1 rounded font-black bg-slate-100 text-slate-600">
+                      <span className="text-sm font-mono px-2 py-1 rounded font-black bg-slate-100 text-slate-600 shrink-0">
                         #{displayNum}
                       </span>
                     </li>
@@ -1053,15 +1062,24 @@ const PlayerSearch = ({
                       }}
                       className="p-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 flex justify-between items-center group bg-slate-50/50"
                     >
-                      <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-slate-700">
                           {p.pseudo2}
                         </span>
-                        <span className="text-[10px] text-slate-400 italic ml-2">
+                        <span className="text-[10px] text-slate-400 italic">
                           (Secondaire)
                         </span>
+                        {p.licensed2027 ? (
+                          <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.5 rounded-full uppercase">
+                            ✓ Licencié 2027
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold bg-slate-100 text-slate-400 px-1.5 py-0.5 rounded-full uppercase">
+                            Non-lic.
+                          </span>
+                        )}
                       </div>
-                      <span className="text-sm font-mono px-2 py-1 rounded font-black bg-slate-100 text-slate-600">
+                      <span className="text-sm font-mono px-2 py-1 rounded font-black bg-slate-100 text-slate-600 shrink-0">
                         #{displayNum}
                       </span>
                     </li>
@@ -1091,6 +1109,16 @@ const PlayerSearch = ({
                           ({p.pseudo2})
                         </span>
                       )}
+                      {mode === "GLOBAL" &&
+                        (p.licensed2027 ? (
+                          <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.5 rounded-full uppercase">
+                            ✓ Licencié 2027
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold bg-slate-100 text-slate-400 px-1.5 py-0.5 rounded-full uppercase">
+                            Non-lic.
+                          </span>
+                        ))}
                       {isAlreadyScored && (
                         <span className="text-[9px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded uppercase">
                           ⚠️ Déjà saisi
@@ -1351,7 +1379,7 @@ export default function App() {
       return;
     }
 
-    // 1. Fusion des inscriptions (conserve tous les joueurs de t1 + ajoute les remplaçants/nouveaux de t2)
+    // 1. Fusion des inscriptions
     const mergedRegs = [...(t1.registrations || [])];
     const existingIds = new Set(mergedRegs.map((r) => r.playerId));
     let maxTourneyNum = mergedRegs.reduce(
@@ -1415,7 +1443,6 @@ export default function App() {
       }
     });
 
-    // 8e de Finale : toutes les équipes/joueurs de t1
     if (t1.poules?.["8E"]?.length > 0) {
       mergedPoules["8E"] = [...t1.poules["8E"]];
     } else {
@@ -1424,7 +1451,6 @@ export default function App() {
         : (t1.registrations || []).map((r) => r.playerId.toString());
     }
 
-    // Quarts de Finale : mappage des poules A, B, C, D de t2 vers QUART_A, QUART_B, QUART_C, QUART_D
     const quartSet = new Set();
     const quartMap = [
       ["A", "QUART_A"],
@@ -1451,7 +1477,6 @@ export default function App() {
     }
     mergedPoules.QUART = Array.from(quartSet);
 
-    // Conserver Demis / Finales si déjà renseignées dans t2
     ["DEMI", "DEMI_1", "DEMI_2", "F", "F2"].forEach((k) => {
       if (t2.poules?.[k]?.length > 0) {
         mergedPoules[k] = [...t2.poules[k]];
@@ -1531,6 +1556,15 @@ export default function App() {
         notify("Membre supprimé.", "warning");
       },
     });
+  };
+
+  const toggleMemberLicense = (id) => {
+    setData((prev) => ({
+      ...prev,
+      members: prev.members.map((m) =>
+        m.id === id ? { ...m, licensed2027: !m.licensed2027 } : m
+      ),
+    }));
   };
 
   const updateLogo = (file) => {
@@ -1681,6 +1715,7 @@ export default function App() {
         onRename={renameTournament}
         onManageMembers={() => setView("MEMBERS")}
         memberCount={data.members.length}
+        licensedCount={data.members.filter((m) => m.licensed2027).length}
         logo={data.logo}
         onLogoUpload={updateLogo}
         onExportBackup={exportBackup}
@@ -1695,6 +1730,7 @@ export default function App() {
         members={data.members}
         onSave={saveMember}
         onDelete={deleteMember}
+        onToggleLicense={toggleMemberLicense}
         onBack={() => setView("HOME")}
         notify={notify}
       />
@@ -1760,6 +1796,7 @@ const Dashboard = ({
   onRename,
   onManageMembers,
   memberCount,
+  licensedCount = 0,
   logo,
   onLogoUpload,
   onExportBackup,
@@ -1903,7 +1940,10 @@ const Dashboard = ({
                   Base Membres
                 </span>
                 <span className="text-xs text-white/50 uppercase tracking-wider">
-                  {memberCount} Fiches Actives
+                  {memberCount} Fiches •{" "}
+                  <span className="text-emerald-400 font-bold">
+                    {licensedCount} Licencié{licensedCount > 1 ? "s" : ""} 2027
+                  </span>
                 </span>
               </div>
             </div>
@@ -2057,9 +2097,17 @@ const Dashboard = ({
   );
 };
 
-const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
+const MembersManager = ({
+  members,
+  onSave,
+  onDelete,
+  onToggleLicense,
+  onBack,
+  notify,
+}) => {
   const [editingId, setEditingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [licenseFilter, setLicenseFilter] = useState("ALL"); // "ALL" | "LICENSED" | "UNLICENSED"
   const nextMemberNumber = useMemo(() => {
     if (members.length === 0) return 1;
     return Math.max(...members.map((m) => m.memberNumber || 0)) + 1;
@@ -2073,6 +2121,7 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
   const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [licensed2027, setLicensed2027] = useState(false);
 
   useEffect(() => {
     if (editingId === null) setNum(nextMemberNumber);
@@ -2088,6 +2137,7 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
     setAddress(m.address || "");
     setEmail(m.email || "");
     setPhone(m.phone || "");
+    setLicensed2027(!!m.licensed2027);
   };
 
   const resetForm = () => {
@@ -2100,6 +2150,7 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
     setAddress("");
     setEmail("");
     setPhone("");
+    setLicensed2027(false);
   };
 
   const handleSave = () => {
@@ -2117,16 +2168,18 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
       address,
       email,
       phone,
+      licensed2027,
     });
     resetForm();
   };
 
   const exportMembers = () => {
-    let csv = "\uFEFFNUM;PSEUDO;PSEUDO 2;NOM;PRENOM;TELEPHONE;EMAIL;ADRESSE\n";
+    let csv =
+      "\uFEFFNUM;PSEUDO;PSEUDO 2;LICENCIE_2027;NOM;PRENOM;TELEPHONE;EMAIL;ADRESSE\n";
     members.forEach((m) => {
-      csv += `${m.memberNumber};${m.name};${m.pseudo2 || ""};${m.lastName};${
-        m.firstName
-      };${m.phone};${m.email};${m.address}\n`;
+      csv += `${m.memberNumber};${m.name};${m.pseudo2 || ""};${
+        m.licensed2027 ? "OUI" : "NON"
+      };${m.lastName};${m.firstName};${m.phone};${m.email};${m.address}\n`;
     });
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -2136,7 +2189,15 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
     link.click();
   };
 
+  const licensedCount = useMemo(
+    () => members.filter((m) => m.licensed2027).length,
+    [members]
+  );
+  const unlicensedCount = members.length - licensedCount;
+
   const filteredMembers = members.filter((m) => {
+    if (licenseFilter === "LICENSED" && !m.licensed2027) return false;
+    if (licenseFilter === "UNLICENSED" && m.licensed2027) return false;
     if (!searchTerm) return true;
     const q = searchTerm.toLowerCase();
     return (
@@ -2216,6 +2277,33 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
                 className="w-full p-2 bg-slate-50 border-2 border-slate-200 rounded-lg focus:border-[#d4af37] outline-none"
               />
             </div>
+            <label
+              className={`flex items-center justify-between p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                licensed2027
+                  ? "bg-emerald-50 border-emerald-500 text-emerald-900"
+                  : "bg-slate-50 border-slate-200 text-slate-600"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={licensed2027}
+                  onChange={(e) => setLicensed2027(e.target.checked)}
+                  className="w-5 h-5 accent-emerald-600"
+                />
+                <div>
+                  <div className="font-black text-sm">Licencié 2027</div>
+                  <div className="text-[10px] opacity-75">
+                    Affiche un badge vert au guichet et dans la base membres
+                  </div>
+                </div>
+              </div>
+              {licensed2027 && (
+                <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-full uppercase">
+                  ACTIF
+                </span>
+              )}
+            </label>
             <div className="flex gap-2">
               <div className="flex-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase">
@@ -2286,23 +2374,56 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm overflow-hidden border border-slate-200">
-          <div className="p-3 border-b border-slate-100 bg-slate-50">
+          <div className="p-3 border-b border-slate-100 bg-slate-50 space-y-2">
             <div className="relative">
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Chercher un membre (Nom, N°, Pseudo...)"
-                className="w-full pl-9 p-2 rounded-lg border border-slate-300 focus:border-[#d4af37] outline-none text-sm font-bold"
+                className="w-full pl-9 p-2 rounded-lg border border-slate-300 focus:border-[#d4af37] outline-none text-sm font-bold bg-white"
               />
               <Search
                 size={16}
                 className="absolute left-3 top-2.5 text-slate-400"
               />
             </div>
+            {/* Filtre Licencié / Non-licencié */}
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                onClick={() => setLicenseFilter("ALL")}
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-black transition-all border ${
+                  licenseFilter === "ALL"
+                    ? "bg-[#0a1930] text-[#d4af37] border-[#0a1930] shadow-xs"
+                    : "bg-white text-slate-500 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                Tous ({members.length})
+              </button>
+              <button
+                onClick={() => setLicenseFilter("LICENSED")}
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-black transition-all border ${
+                  licenseFilter === "LICENSED"
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                    : "bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                }`}
+              >
+                Licenciés ({licensedCount})
+              </button>
+              <button
+                onClick={() => setLicenseFilter("UNLICENSED")}
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-black transition-all border ${
+                  licenseFilter === "UNLICENSED"
+                    ? "bg-slate-700 text-white border-slate-700 shadow-xs"
+                    : "bg-white text-slate-500 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                Non-lic. ({unlicensedCount})
+              </button>
+            </div>
           </div>
           <div className="bg-slate-50 p-3 text-xs font-bold text-slate-500 uppercase flex justify-between">
-            <span>Base ({filteredMembers.length})</span>
+            <span>Affichés ({filteredMembers.length})</span>
             <button
               onClick={exportMembers}
               className="bg-emerald-100 text-emerald-800 px-2 py-1 rounded text-[10px] font-black flex items-center gap-1"
@@ -2316,40 +2437,69 @@ const MembersManager = ({ members, onSave, onDelete, onBack, notify }) => {
               .map((p) => (
                 <div
                   key={p.id}
-                  className="p-4 flex justify-between items-center hover:bg-slate-50 group"
+                  className="p-3.5 flex justify-between items-center hover:bg-slate-50 group gap-2"
                 >
                   <div
-                    className="flex items-center gap-4 cursor-pointer flex-1"
+                    className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
                     onClick={() => startEdit(p)}
                   >
-                    <span className="w-10 h-10 flex items-center justify-center bg-[#0a1930] text-[#d4af37] font-black rounded-lg text-sm shadow-sm border border-[#d4af37]">
+                    <span
+                      className={`w-10 h-10 flex items-center justify-center font-black rounded-lg text-sm shadow-sm border shrink-0 ${
+                        p.licensed2027
+                          ? "bg-emerald-700 text-white border-emerald-400"
+                          : "bg-[#0a1930] text-[#d4af37] border-[#d4af37]"
+                      }`}
+                    >
                       #{p.memberNumber}
                     </span>
-                    <div>
-                      <div className="font-bold text-slate-800 text-lg flex items-center gap-2">
-                        {p.name}
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-800 text-base flex items-center gap-1.5 flex-wrap">
+                        <span className="truncate">{p.name}</span>
+                        {p.licensed2027 && (
+                          <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.5 rounded-full uppercase">
+                            ✓ Lic. 2027
+                          </span>
+                        )}
                         {p.phone && (
                           <Phone size={12} className="text-slate-300" />
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">
+                      <div className="text-[10px] text-slate-400 uppercase font-bold truncate">
                         {p.firstName} {p.lastName}{" "}
                         {p.pseudo2 && `• ${p.pseudo2}`}
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-2 opacity-60 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleLicense(p.id);
+                      }}
+                      title={
+                        p.licensed2027
+                          ? "Retirer la licence 2027"
+                          : "Valider comme Licencié 2027"
+                      }
+                      className={`px-2 py-1 rounded-lg text-[10px] font-black border transition-all ${
+                        p.licensed2027
+                          ? "bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700"
+                          : "bg-slate-100 text-slate-400 border-slate-200 hover:border-emerald-400 hover:text-emerald-700"
+                      }`}
+                    >
+                      {p.licensed2027 ? "LIC. ✓" : "+ LIC."}
+                    </button>
                     <button
                       onClick={() => startEdit(p)}
-                      className="text-slate-400 p-2"
+                      className="text-slate-400 p-1.5 hover:text-indigo-600"
                     >
-                      <Pencil size={18} />
+                      <Pencil size={16} />
                     </button>
                     <button
                       onClick={() => onDelete(p.id)}
-                      className="text-slate-300 hover:text-red-500 p-2"
+                      className="text-slate-300 hover:text-red-500 p-1.5"
                     >
-                      <Trash2 size={18} />
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 </div>
@@ -2834,30 +2984,48 @@ const RegistrationDesk = ({
       <PayoutSimulator playerCount={registrations.length} entryFee={entryFee} />
 
       <div className="bg-white rounded-xl shadow overflow-hidden">
-        <div className="bg-slate-50 p-3 font-bold text-xs uppercase">
-          Inscrits ({registrations.length})
+        <div className="bg-slate-50 p-3 font-bold text-xs uppercase flex justify-between items-center">
+          <span>Inscrits ({registrations.length})</span>
+          <span className="text-[10px] text-emerald-700 font-black">
+            {
+              registrations.filter(
+                (r) =>
+                  allMembers.find((m) => m.id === r.playerId)?.licensed2027
+              ).length
+            }{" "}
+            Licencié(s) 2027
+          </span>
         </div>
         <div className="divide-y">
-          {registrations.map((r) => (
-            <div
-              key={r.playerId}
-              className="p-3 flex justify-between items-center"
-            >
-              <div>
-                <span className="font-bold mr-2">
-                  #{r.tourneyNumber} {r.name}
-                </span>
-                {r.team && (
-                  <span className="text-[10px] bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">
-                    {r.team}
+          {registrations.map((r) => {
+            const isLic = !!allMembers.find((m) => m.id === r.playerId)
+              ?.licensed2027;
+            return (
+              <div
+                key={r.playerId}
+                className="p-3 flex justify-between items-center gap-2"
+              >
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold">
+                    #{r.tourneyNumber} {r.name}
                   </span>
-                )}
+                  {isLic && (
+                    <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.5 rounded-full uppercase">
+                      ✓ Lic. 2027
+                    </span>
+                  )}
+                  {r.team && (
+                    <span className="text-[10px] bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">
+                      {r.team}
+                    </span>
+                  )}
+                </div>
+                <button onClick={() => onRemove(r.playerId)}>
+                  <Trash2 size={16} className="text-red-400" />
+                </button>
               </div>
-              <button onClick={() => onRemove(r.playerId)}>
-                <Trash2 size={16} className="text-red-400" />
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -4190,6 +4358,24 @@ const TournamentRanking = ({ tournament }) => {
 
   const renderPlayerRow = (p, i, listLength) => {
     const cochonsDonnes = p.counts[5] * 2 + p.counts[4];
+    const numPhases = Math.max(1, Math.ceil(maxGames / 5));
+    const phaseSums = Array(numPhases).fill(0);
+    const playedPhases = new Set();
+    (p.history || []).forEach((h) => {
+      const tNum = extractTourNumber(h.tour);
+      if (tNum && tNum >= 1) {
+        const pIdx = Math.floor((tNum - 1) / 5);
+        if (pIdx < numPhases) {
+          phaseSums[pIdx] += h.score;
+          playedPhases.add(pIdx);
+        }
+      }
+    });
+    const avgPerPhase =
+      playedPhases.size > 0
+        ? (p.totalScore / playedPhases.size).toFixed(1).replace(".", ",")
+        : "0";
+
     return (
       <div key={p.playerId} className="flex flex-col border-b border-gray-100">
         <div
@@ -4269,6 +4455,24 @@ const TournamentRanking = ({ tournament }) => {
         </div>
         {expandedPlayer === p.playerId && (
           <div className="bg-slate-50 p-4 text-sm print:hidden border-b border-slate-200">
+            <div className="flex flex-wrap gap-1.5 mb-3 pb-2 border-b border-slate-200 items-center">
+              {phaseSums.map((sc, pIdx) => (
+                <span
+                  key={pIdx}
+                  className={`text-[11px] px-2 py-0.5 rounded font-black border ${
+                    playedPhases.has(pIdx)
+                      ? "bg-indigo-50 text-indigo-900 border-indigo-200"
+                      : "bg-slate-100 text-slate-400 border-slate-200"
+                  }`}
+                >
+                  P{pIdx + 1} (T{pIdx * 5 + 1}–T{(pIdx + 1) * 5}) :{" "}
+                  {playedPhases.has(pIdx) ? (sc > 0 ? `+${sc}` : sc) : 0}
+                </span>
+              ))}
+              <span className="text-[11px] px-2 py-0.5 rounded font-black bg-[#0a1930] text-[#d4af37]">
+                Moy/Phase : {avgPerPhase}
+              </span>
+            </div>
             <div className="flex justify-between items-center mb-2">
               <span className="font-bold text-slate-500 uppercase tracking-wide text-xs">
                 Détail des scores (Tour par Tour)
@@ -4323,31 +4527,33 @@ const TournamentRanking = ({ tournament }) => {
     let maxT = 5;
     groupPlayers.forEach((p) => {
       p.history.forEach((h) => {
-        const t = extractTourNumber(h.tour);
-        if (t && t > maxT) maxT = t;
+        const tNum = extractTourNumber(h.tour);
+        if (tNum && tNum > maxT) maxT = tNum;
       });
     });
-    const tourCols = Array.from({ length: maxT }, (_, i) => i + 1);
+    const tourColumns = Array.from({ length: maxT }, (_, i) => i + 1);
 
     return (
       <div
         key={groupKey}
-        className="mb-6 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid"
+        className="mb-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid"
       >
         <div
           className={`p-2 text-center font-black uppercase tracking-widest text-xs ${headerClass}`}
         >
-          {title}
-          {finalMode
-            ? ` (${getPhaseRangeLabel(groupKey, tournament.phaseConfig)})`
-            : ""}
+          {title}{" "}
+          {finalMode && (
+            <span className="opacity-80">
+              ({getPhaseRangeLabel(groupKey, tournament.phaseConfig)})
+            </span>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-center">
             <thead>
               <tr className="bg-slate-100 border-b">
                 <th className="p-2 text-left min-w-[140px]">JOUEUR</th>
-                {tourCols.map((t) => (
+                {tourColumns.map((t) => (
                   <th key={t} className="p-2 w-10">
                     T{t}
                   </th>
@@ -4362,6 +4568,7 @@ const TournamentRanking = ({ tournament }) => {
                   const tNum = extractTourNumber(h.tour);
                   if (tNum) tours[tNum] = (tours[tNum] || 0) + h.score;
                 });
+
                 const displayTotal = finalMode
                   ? computePhaseScore(
                       player.history,
@@ -4369,6 +4576,7 @@ const TournamentRanking = ({ tournament }) => {
                       tournament.phaseConfig
                     )
                   : player.totalScore;
+
                 return (
                   <tr key={player.playerId} className="hover:bg-slate-50">
                     <td className="p-2 text-left font-bold truncate border-r">
@@ -4382,7 +4590,7 @@ const TournamentRanking = ({ tournament }) => {
                         </div>
                       )}
                     </td>
-                    {tourCols.map((t) => (
+                    {tourColumns.map((t) => (
                       <td
                         key={t}
                         className="p-2 border-r font-medium text-slate-600"
@@ -4407,20 +4615,106 @@ const TournamentRanking = ({ tournament }) => {
     );
   };
 
+  // Calcul des stats par phases (tranches de 5 tours) pour un historique de parties
+  const computePhasesStats = (history, numPhases) => {
+    const phaseScores = Array(numPhases).fill(0);
+    const phasesPlayed = new Set();
+    const toursPlayed = new Set();
+    (history || []).forEach((h) => {
+      const tNum = extractTourNumber(h.tour);
+      if (tNum && tNum >= 1) {
+        const pIdx = Math.floor((tNum - 1) / 5);
+        if (pIdx < numPhases) {
+          phaseScores[pIdx] += h.score;
+          phasesPlayed.add(pIdx);
+        }
+        toursPlayed.add(tNum);
+      }
+    });
+    return {
+      phaseScores,
+      nbPhases: phasesPlayed.size,
+      nbTours: toursPlayed.size,
+    };
+  };
+
+  const formatFrDec = (val) => Number(val).toFixed(2).replace(".", ",");
+
   const dl = () => {
-    let csv = "\uFEFFADH;NOM;EQUIPE;SCORE;5;4;2;1;-1;DONNES;PRIS;1-2;DELTA\n";
+    const numPhases = Math.max(1, Math.ceil(maxGames / 5));
+    const phaseHeaders = Array.from(
+      { length: numPhases },
+      (_, idx) => `PHASE ${idx + 1} (T${idx * 5 + 1}-T${(idx + 1) * 5})`
+    ).join(";");
+
+    // Export ÉQUIPES (si mode Équipe actif dans un tournoi par équipes)
+    if (tournament.isTeamMode && mode === "TEAM") {
+      const teamStats = {};
+      ranking.forEach((p) => {
+        const tName = p.team || "Sans Équipe";
+        if (!teamStats[tName]) {
+          teamStats[tName] = {
+            name: tName,
+            totalScore: 0,
+            playersCount: 0,
+            counts: { 5: 0, 4: 0, 2: 0, 1: 0, "-1": 0 },
+            history: [],
+          };
+        }
+        teamStats[tName].totalScore += p.totalScore;
+        teamStats[tName].playersCount += 1;
+        [5, 4, 2, 1, "-1"].forEach((k) => {
+          teamStats[tName].counts[k] += p.counts[k] || 0;
+        });
+        teamStats[tName].history.push(...(p.history || []));
+      });
+
+      const sortedTeams = Object.values(teamStats).sort(
+        (a, b) => b.totalScore - a.totalScore
+      );
+
+      let csv = `\uFEFFEQUIPE;JOUEURS;SCORE;5;4;2;1;-1;DONNES;PRIS;1+2;DELTA;${phaseHeaders};NB_PHASES;MOY_PHASE;NB_TOURS;MOY_TOUR\n`;
+      sortedTeams.forEach((t) => {
+        const c = t.counts;
+        const d = c[5] * 2 + c[4];
+        const pr = c["-1"];
+        const sum = c[1] + c[2];
+        const ps = computePhasesStats(t.history, numPhases);
+        const moyPhase =
+          ps.nbPhases > 0 ? formatFrDec(t.totalScore / ps.nbPhases) : "0";
+        const moyTour =
+          ps.nbTours > 0 ? formatFrDec(t.totalScore / ps.nbTours) : "0";
+        csv += `${t.name};${t.playersCount};${t.totalScore};${c[5]};${c[4]};${c[2]};${c[1]};${c["-1"]};${d};${pr};${sum};${d - pr};${ps.phaseScores.join(";")};${ps.nbPhases};${moyPhase};${ps.nbTours};${moyTour}\n`;
+      });
+
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([csv], { type: "text/csv;charset=utf-8;" })
+      );
+      a.download = `Rank_Equipes_${tournament.name}.csv`;
+      a.click();
+      return;
+    }
+
+    // Export JOUEURS (Individuel & Par Équipe en vue Joueurs / Tableau)
+    let csv = `\uFEFFADH;NOM;EQUIPE;SCORE;5;4;2;1;-1;DONNES;PRIS;1+2;DELTA;${phaseHeaders};NB_PHASES;MOY_PHASE;NB_TOURS;MOY_TOUR\n`;
     ranking.forEach((p) => {
       const c = p.counts;
       const d = c[5] * 2 + c[4];
       const pr = c["-1"];
       const sum = c[1] + c[2];
-      csv += `${p.memberNumber};${p.name};${p.team || ""};${p.totalScore};${
-        c[5]
-      };${c[4]};${c[2]};${c[1]};${c["-1"]};${d};${pr};${sum};${d - pr}\n`;
+      const ps = computePhasesStats(p.history, numPhases);
+      const moyPhase =
+        ps.nbPhases > 0 ? formatFrDec(p.totalScore / ps.nbPhases) : "0";
+      const moyTour =
+        ps.nbTours > 0 ? formatFrDec(p.totalScore / ps.nbTours) : "0";
+      csv += `${p.memberNumber};${p.name};${p.team || ""};${p.totalScore};${c[5]};${c[4]};${c[2]};${c[1]};${c["-1"]};${d};${pr};${sum};${d - pr};${ps.phaseScores.join(";")};${ps.nbPhases};${moyPhase};${ps.nbTours};${moyTour}\n`;
     });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `Rank_${tournament.name}.csv`;
+    a.href = URL.createObjectURL(
+      new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    );
+    a.download = `Rank_Joueurs_${tournament.name}.csv`;
     a.click();
   };
 
@@ -4544,8 +4838,15 @@ const TournamentRanking = ({ tournament }) => {
             >
               <Printer size={12} /> IMPRIMER
             </button>
-            <button onClick={dl} className="text-white p-1" title="Export CSV">
-              <Download size={16} />
+            <button
+              onClick={dl}
+              className="bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-black flex items-center gap-1 hover:bg-emerald-700"
+              title="Exporter le classement détaillé par phases (CSV)"
+            >
+              <Download size={12} />{" "}
+              {tournament.isTeamMode && mode === "TEAM"
+                ? "CSV ÉQUIPES"
+                : "CSV JOUEURS"}
             </button>
           </div>
         </div>
